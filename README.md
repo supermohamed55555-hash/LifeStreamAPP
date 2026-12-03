@@ -55,7 +55,6 @@ The mobile application is designed as a companion to the existing LifeStream web
 - User and Hospital Management
 - System Statistics and Monitoring
 - Emergency Request Tracking
-- Security and Data Validation
 
 ## Technologies Used
 
