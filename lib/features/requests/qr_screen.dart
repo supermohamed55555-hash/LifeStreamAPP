@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -6,7 +7,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/constants.dart';
 import '../../models/blood_request_model.dart';
 import '../../services/mock_data_service.dart';
-import '../../widgets/primary_button.dart';
 
 class QrScreen extends StatefulWidget {
   final String requestId;
@@ -19,6 +19,13 @@ class QrScreen extends StatefulWidget {
 
 class _QrScreenState extends State<QrScreen> {
   bool _copied = false;
+  Timer? _copyResetTimer;
+
+  @override
+  void dispose() {
+    _copyResetTimer?.cancel();
+    super.dispose();
+  }
 
   String _verificationCode(String id) {
     if (id == 'req_1') return 'ASW-DONOR-8942';
@@ -44,7 +51,8 @@ class _QrScreenState extends State<QrScreen> {
       _copied = true;
     });
     _showSnackBar('تم النسخ: $code');
-    Future.delayed(const Duration(seconds: 2), () {
+    _copyResetTimer?.cancel();
+    _copyResetTimer = Timer(const Duration(seconds: 2), () {
       if (mounted) {
         setState(() {
           _copied = false;
@@ -152,11 +160,34 @@ class _QrScreenState extends State<QrScreen> {
                     const SizedBox(height: 14),
                     _buildPreDonationGuidelinesCard(theme, isDark),
                     const SizedBox(height: 18),
-                    PrimaryButton(
-                      text: 'العودة للرئيسية ومتابعة الحالة',
-                      icon: Icons.check_rounded,
+                    SizedBox(
                       height: 50,
-                      onPressed: () => context.go('/home'),
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => context.go('/home'),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.check_rounded,
+                              size: 20,
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'العودة للرئيسية ومتابعة الحالة',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: theme.colorScheme.onPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Center(
@@ -199,9 +230,13 @@ class _QrScreenState extends State<QrScreen> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
-            PrimaryButton(
-              text: 'العودة للرئيسية',
-              onPressed: () => context.go('/home'),
+            SizedBox(
+              height: 48,
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => context.go('/home'),
+                child: const Text('العودة للرئيسية'),
+              ),
             ),
           ],
         ),
@@ -248,24 +283,27 @@ class _QrScreenState extends State<QrScreen> {
                 color: successBg,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.volunteer_activism_rounded,
-                    size: 15,
-                    color: successColor,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'بطل إنقاذ حياة • استجابة فورية',
-                    style: theme.textTheme.labelMedium?.copyWith(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.volunteer_activism_rounded,
+                      size: 15,
                       color: successColor,
-                      fontWeight: FontWeight.w700,
                     ),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'بطل إنقاذ حياة • استجابة فورية',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: successColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
             ),
             const SizedBox(height: 12),
             Text(
@@ -452,24 +490,29 @@ class _QrScreenState extends State<QrScreen> {
                           color: theme.textTheme.labelMedium?.color,
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          'كود التحقق:',
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              code,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.w800,
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'كود التحقق:',
+                                style: theme.textTheme.labelSmall,
                               ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  code,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(width: 8),
                         InkWell(
                           onTap: () => _copyCode(code),
                           borderRadius: BorderRadius.circular(8),
@@ -641,11 +684,13 @@ class _QrScreenState extends State<QrScreen> {
                                     color: theme.colorScheme.primary,
                                   ),
                                   const SizedBox(width: 5),
-                                  Text(
-                                    'وجهة التبرع الطارئة',
-                                    style: theme.textTheme.labelMedium?.copyWith(
-                                      color: theme.colorScheme.primary,
-                                      fontWeight: FontWeight.w700,
+                                  Flexible(
+                                    child: Text(
+                                      'وجهة التبرع الطارئة',
+                                      style: theme.textTheme.labelMedium?.copyWith(
+                                        color: theme.colorScheme.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ],
