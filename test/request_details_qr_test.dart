@@ -59,41 +59,41 @@ Widget _buildTestHarness({
 }
 
 void main() {
-  testWidgets('RequestDetailsScreen renders mock data, timer ticks, and navigates to QrScreen', (tester) async {
+  testWidgets(
+      'RequestDetailsScreen renders mock data, timer ticks, and navigates to QrScreen',
+      (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(_buildTestHarness(initialLocation: '/request-details/req_2'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpWidget(
+        _buildTestHarness(initialLocation: '/request-details/req_2'));
+    await tester.pumpAndSettle();
 
     expect(find.text('تفاصيل حالة الاستغاثة'), findsOneWidget);
     expect(find.text('مستشفى أسوان التخصصي (الصداقة)'), findsOneWidget);
     expect(find.text('A+'), findsOneWidget);
-    expect(find.textContaining('تم جمع: 1 من 3', findRichText: true), findsOneWidget);
+    expect(find.textContaining('تم جمع: 1 من 3'), findsOneWidget);
     expect(find.textContaining('42:00'), findsOneWidget);
 
-    // Verify countdown timer actually ticks after 2 seconds
     await tester.pump(const Duration(seconds: 2));
     expect(find.textContaining('41:58'), findsOneWidget);
 
-    // Verify call SnackBar
     await tester.tap(find.text('اتصال بمسؤول الحالة'));
     await tester.pump();
     expect(find.textContaining('د. محمد كامل'), findsWidgets);
 
-    // Navigate to QR screen via sticky bottom button
     await tester.tap(find.text('أنا جاهز للتبرع الآن (قبول النداء)'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
     expect(find.text('تأكيد الاستجابة للتبرع'), findsOneWidget);
     expect(find.byType(QrImageView), findsOneWidget);
   });
 
-  testWidgets('QrScreen copies verification code and shows cancel confirmation dialog', (tester) async {
+  testWidgets(
+      'QrScreen copies verification code and shows cancel confirmation dialog',
+      (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -135,7 +135,8 @@ void main() {
     expect(find.text('تأكيد إلغاء الاستجابة'), findsOneWidget);
   });
 
-  testWidgets('Both screens render cleanly in Dark Mode without overflow', (tester) async {
+  testWidgets('Both screens render cleanly in Dark Mode without overflow',
+      (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -147,13 +148,11 @@ void main() {
         themeMode: ThemeMode.dark,
       ),
     );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
     expect(find.text('مستشفى أسوان الجامعي'), findsOneWidget);
 
     await tester.tap(find.text('أنا جاهز للتبرع الآن (قبول النداء)'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(find.byType(QrImageView), findsOneWidget);
   });
 }

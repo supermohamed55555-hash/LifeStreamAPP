@@ -16,23 +16,16 @@ class RequestDetailsScreen extends StatefulWidget {
   State<RequestDetailsScreen> createState() => _RequestDetailsScreenState();
 }
 
-class _RequestDetailsScreenState extends State<RequestDetailsScreen>
-    with SingleTickerProviderStateMixin {
+class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
   static const int _initialCountdownSeconds = 42 * 60;
 
   late int _remainingSeconds;
   Timer? _countdownTimer;
-  late final AnimationController _pulseController;
 
   @override
   void initState() {
     super.initState();
     _remainingSeconds = _initialCountdownSeconds;
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       if (_remainingSeconds <= 0) {
@@ -48,7 +41,6 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
   @override
   void dispose() {
     _countdownTimer?.cancel();
-    _pulseController.dispose();
     super.dispose();
   }
 
@@ -72,9 +64,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
 
   String _registryCode(String id) {
     if (id == 'req_1') return '#ASW-84920';
-    final digits = id.replaceAll(RegExp(r'[^0-9]'), '');
-    final suffix = digits.isEmpty ? '84920' : '8492$digits';
-    return '#ASW-$suffix';
+    return '#ASW-${id.toUpperCase()}';
   }
 
   void _showMessage(String message) {
@@ -93,8 +83,11 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
     final isDark = theme.brightness == Brightness.dark;
     final mockService = Provider.of<MockDataService>(context);
 
-    final BloodRequestModel? request = mockService.getRequestById(widget.requestId) ??
-        (mockService.bloodRequests.isNotEmpty ? mockService.bloodRequests.first : null);
+    final BloodRequestModel? request =
+        mockService.getRequestById(widget.requestId) ??
+            (mockService.bloodRequests.isNotEmpty
+                ? mockService.bloodRequests.first
+                : null);
 
     return Scaffold(
       appBar: AppBar(
@@ -215,43 +208,28 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
                   child: Row(
                     children: [
-                      AnimatedBuilder(
-                        animation: _pulseController,
-                        builder: (context, child) {
-                          final scale = 0.85 + (_pulseController.value * 0.35);
-                          return Container(
-                            width: 18,
-                            height: 18,
-                            alignment: Alignment.center,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                Transform.scale(
-                                  scale: scale,
-                                  child: Container(
-                                    width: 14,
-                                    height: 14,
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme.primary.withAlpha(65),
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: theme.colorScheme.primary,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                      Container(
+                        width: 16,
+                        height: 16,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withAlpha(55),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -293,7 +271,10 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surface,
                           borderRadius: BorderRadius.circular(20),
@@ -327,15 +308,15 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
   ) {
     final safeNeeded = request.unitsNeeded > 0 ? request.unitsNeeded : 1;
     final safeCollected = request.unitsCollected.clamp(0, safeNeeded);
-    final progressRatio = safeCollected / safeNeeded;
-    final percentage = (progressRatio * 100).round();
+    final percentage = ((safeCollected / safeNeeded) * 100).round();
     final remaining = (safeNeeded - safeCollected).clamp(0, safeNeeded);
     final estimatedMinutes = (request.distanceKm * 3.3).round().clamp(4, 90);
 
     final successBg = isDark
         ? AppColors.success.withAlpha(40)
         : AppColors.successContainer;
-    final successFg = isDark ? AppColors.successContainer : AppColors.onSuccessContainer;
+    final successFg =
+        isDark ? AppColors.successContainer : AppColors.onSuccessContainer;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -353,7 +334,6 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Top Row: Blood type + urgency badge + time ago
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -397,7 +377,8 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                                   color: theme.colorScheme.primaryContainer,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: theme.colorScheme.primary.withAlpha(60),
+                                    color:
+                                        theme.colorScheme.primary.withAlpha(60),
                                   ),
                                 ),
                                 child: Row(
@@ -412,7 +393,8 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                                     Flexible(
                                       child: Text(
                                         'فصيلة نادرة مطلوبة فوراً',
-                                        style: theme.textTheme.labelMedium?.copyWith(
+                                        style:
+                                            theme.textTheme.labelMedium?.copyWith(
                                           color: theme.colorScheme.primary,
                                           fontWeight: FontWeight.w700,
                                         ),
@@ -466,13 +448,10 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                         ),
                       ],
                     ),
-
                     Divider(
                       height: 28,
                       color: theme.colorScheme.outline.withAlpha(140),
                     ),
-
-                    // Progress indicator & Blood bags counter
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -498,31 +477,16 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                             ),
                           ],
                         ),
-                        RichText(
-                          text: TextSpan(
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            children: [
-                              TextSpan(
-                                text:
-                                    'تم جمع: $safeCollected من $safeNeeded ',
-                              ),
-                              TextSpan(
-                                text: '($percentage%)',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
+                        Text(
+                          'تم جمع: $safeCollected من $safeNeeded ($percentage%)',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
-
-                    // Segmented Progress Bar calculated from model data
                     Container(
                       height: 10,
                       padding: const EdgeInsets.all(2),
@@ -558,13 +522,10 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-
                     Divider(
                       height: 28,
                       color: theme.colorScheme.outline.withAlpha(140),
                     ),
-
-                    // Hospital Info & Distance Pills
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -747,7 +708,8 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                           begin: Alignment.bottomCenter,
                           end: Alignment.topCenter,
                           colors: [
-                            theme.colorScheme.onSurface.withAlpha(isDark ? 160 : 90),
+                            theme.colorScheme.onSurface
+                                .withAlpha(isDark ? 160 : 90),
                             theme.colorScheme.surface.withAlpha(0),
                           ],
                         ),
@@ -849,7 +811,8 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
                     color: confirmedBg,
                     borderRadius: BorderRadius.circular(16),
@@ -1019,7 +982,9 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen>
                       child: Icon(
                         Icons.check_circle_rounded,
                         size: 18,
-                        color: isDark ? AppColors.successContainer : AppColors.success,
+                        color: isDark
+                            ? AppColors.successContainer
+                            : AppColors.success,
                       ),
                     ),
                     const SizedBox(width: 8),

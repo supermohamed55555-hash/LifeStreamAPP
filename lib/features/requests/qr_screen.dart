@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -18,20 +17,9 @@ class QrScreen extends StatefulWidget {
 }
 
 class _QrScreenState extends State<QrScreen> {
-  bool _copied = false;
-  Timer? _copyResetTimer;
-
-  @override
-  void dispose() {
-    _copyResetTimer?.cancel();
-    super.dispose();
-  }
-
   String _verificationCode(String id) {
     if (id == 'req_1') return 'ASW-DONOR-8942';
-    final digits = id.replaceAll(RegExp(r'[^0-9]'), '');
-    final suffix = digits.isEmpty ? '8942' : '894$digits';
-    return 'ASW-DONOR-$suffix';
+    return 'ASW-DONOR-${id.toUpperCase()}';
   }
 
   void _showSnackBar(String message) {
@@ -47,18 +35,7 @@ class _QrScreenState extends State<QrScreen> {
   Future<void> _copyCode(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
-    setState(() {
-      _copied = true;
-    });
     _showSnackBar('تم النسخ: $code');
-    _copyResetTimer?.cancel();
-    _copyResetTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) {
-        setState(() {
-          _copied = false;
-        });
-      }
-    });
   }
 
   Future<void> _confirmCancel() async {
@@ -106,8 +83,11 @@ class _QrScreenState extends State<QrScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final mockService = Provider.of<MockDataService>(context);
 
-    final BloodRequestModel? request = mockService.getRequestById(widget.requestId) ??
-        (mockService.bloodRequests.isNotEmpty ? mockService.bloodRequests.first : null);
+    final BloodRequestModel? request =
+        mockService.getRequestById(widget.requestId) ??
+            (mockService.bloodRequests.isNotEmpty
+                ? mockService.bloodRequests.first
+                : null);
 
     final code = _verificationCode(request?.id ?? widget.requestId);
 
@@ -156,7 +136,7 @@ class _QrScreenState extends State<QrScreen> {
                     const SizedBox(height: 14),
                     _buildQrPassCard(theme, isDark, request, code),
                     const SizedBox(height: 14),
-                    _buildDestinationCard(theme, isDark, request),
+                    _buildDestinationCard(theme, request),
                     const SizedBox(height: 14),
                     _buildPreDonationGuidelinesCard(theme, isDark),
                     const SizedBox(height: 18),
@@ -283,27 +263,27 @@ class _QrScreenState extends State<QrScreen> {
                 color: successBg,
                 borderRadius: BorderRadius.circular(20),
               ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.volunteer_activism_rounded,
-                      size: 15,
-                      color: successColor,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        'بطل إنقاذ حياة • استجابة فورية',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: successColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        textAlign: TextAlign.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.volunteer_activism_rounded,
+                    size: 15,
+                    color: successColor,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'بطل إنقاذ حياة • استجابة فورية',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: successColor,
+                        fontWeight: FontWeight.w700,
                       ),
+                      textAlign: TextAlign.center,
                     ),
-                  ],
-                ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             Text(
@@ -337,7 +317,6 @@ class _QrScreenState extends State<QrScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Card Header
             Row(
               children: [
                 Container(
@@ -372,7 +351,8 @@ class _QrScreenState extends State<QrScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.primary,
                     borderRadius: BorderRadius.circular(16),
@@ -401,13 +381,10 @@ class _QrScreenState extends State<QrScreen> {
                 ),
               ],
             ),
-
             Divider(
               height: 24,
               color: theme.colorScheme.outline.withAlpha(140),
             ),
-
-            // QR Visual Container
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -468,8 +445,6 @@ class _QrScreenState extends State<QrScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-
-                  // Verification Code & Copy Button
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -522,7 +497,8 @@ class _QrScreenState extends State<QrScreen> {
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer.withAlpha(
+                              color: theme.colorScheme.primaryContainer
+                                  .withAlpha(
                                 isDark ? 180 : 140,
                               ),
                               borderRadius: BorderRadius.circular(8),
@@ -531,13 +507,13 @@ class _QrScreenState extends State<QrScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  _copied ? Icons.check_rounded : Icons.copy_rounded,
+                                  Icons.copy_rounded,
                                   size: 15,
                                   color: theme.colorScheme.primary,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  _copied ? 'تم النسخ' : 'نسخ',
+                                  'نسخ',
                                   style: theme.textTheme.labelMedium?.copyWith(
                                     color: theme.colorScheme.primary,
                                     fontWeight: FontWeight.w700,
@@ -553,20 +529,16 @@ class _QrScreenState extends State<QrScreen> {
                 ],
               ),
             ),
-
             const SizedBox(height: 12),
             Text(
               'أبرز هذا الرمز لموظف الاستقبال أو بنك الدم في ${request.hospitalName} لتخطي الانتظار وبدء الفحص الفوري.',
               style: theme.textTheme.labelMedium,
               textAlign: TextAlign.center,
             ),
-
             Divider(
               height: 24,
               color: theme.colorScheme.outline.withAlpha(140),
             ),
-
-            // Save Image & Phone Wallet Mock Buttons
             Row(
               children: [
                 Expanded(
@@ -648,7 +620,6 @@ class _QrScreenState extends State<QrScreen> {
 
   Widget _buildDestinationCard(
     ThemeData theme,
-    bool isDark,
     BloodRequestModel request,
   ) {
     final estimatedMinutes = (request.distanceKm * 3.3).round().clamp(4, 90);
@@ -687,7 +658,8 @@ class _QrScreenState extends State<QrScreen> {
                                   Flexible(
                                     child: Text(
                                       'وجهة التبرع الطارئة',
-                                      style: theme.textTheme.labelMedium?.copyWith(
+                                      style:
+                                          theme.textTheme.labelMedium?.copyWith(
                                         color: theme.colorScheme.primary,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -756,7 +728,8 @@ class _QrScreenState extends State<QrScreen> {
                               theme,
                               icon: Icons.near_me_outlined,
                               label: 'المسافة المقدرة',
-                              value: '${request.distanceKm} كم ($estimatedMinutes دقائق)',
+                              value:
+                                  '${request.distanceKm} كم ($estimatedMinutes دقائق)',
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -783,7 +756,8 @@ class _QrScreenState extends State<QrScreen> {
                                 'جاري فتح الخريطة الملاحية إلى ${request.hospitalName}',
                               ),
                               style: ElevatedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
                               ),
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -797,7 +771,8 @@ class _QrScreenState extends State<QrScreen> {
                                   Flexible(
                                     child: Text(
                                       'فتح الخريطة الملاحية',
-                                      style: theme.textTheme.labelMedium?.copyWith(
+                                      style:
+                                          theme.textTheme.labelMedium?.copyWith(
                                         color: theme.colorScheme.onPrimary,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -820,7 +795,8 @@ class _QrScreenState extends State<QrScreen> {
                                 'جاري الاتصال بـ ${request.doctorName} (${request.contactPhone})',
                               ),
                               style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
                               ),
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -834,7 +810,8 @@ class _QrScreenState extends State<QrScreen> {
                                   Flexible(
                                     child: Text(
                                       request.doctorName,
-                                      style: theme.textTheme.labelMedium?.copyWith(
+                                      style:
+                                          theme.textTheme.labelMedium?.copyWith(
                                         color: theme.colorScheme.primary,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -915,18 +892,18 @@ class _QrScreenState extends State<QrScreen> {
         : AppColors.successContainer;
 
     final items = [
-      (
-        Icons.water_drop_outlined,
-        'شرب ما لا يقل عن 500 مل من الماء فوراً وقبل الوصول.',
-      ),
-      (
-        Icons.badge_outlined,
-        'إحضار أصل بطاقة الرقم القومي (أو جواز السفر الساري).',
-      ),
-      (
-        Icons.bedtime_outlined,
-        'تجنب المجهود البدني العنيف وتناول وجبة خفيفة غير دهنية.',
-      ),
+      {
+        'icon': Icons.water_drop_outlined,
+        'text': 'شرب ما لا يقل عن 500 مل من الماء فوراً وقبل الوصول.',
+      },
+      {
+        'icon': Icons.badge_outlined,
+        'text': 'إحضار أصل بطاقة الرقم القومي (أو جواز السفر الساري).',
+      },
+      {
+        'icon': Icons.bedtime_outlined,
+        'text': 'تجنب المجهود البدني العنيف وتناول وجبة خفيفة غير دهنية.',
+      },
     ];
 
     return Card(
@@ -968,7 +945,7 @@ class _QrScreenState extends State<QrScreen> {
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        item.$1,
+                        item['icon'] as IconData,
                         size: 14,
                         color: successColor,
                       ),
@@ -976,7 +953,7 @@ class _QrScreenState extends State<QrScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        item.$2,
+                        item['text'] as String,
                         style: theme.textTheme.bodyMedium,
                       ),
                     ),
