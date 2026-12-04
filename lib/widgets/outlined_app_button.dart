@@ -34,21 +34,26 @@ class OutlinedAppButton extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 20, color: buttonColor),
-              const SizedBox(width: 8),
+              Icon(icon, size: 18, color: buttonColor),
+              const SizedBox(width: 4),
             ],
-            Text(
-              text,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: buttonColor,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  text,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: buttonColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
           ],

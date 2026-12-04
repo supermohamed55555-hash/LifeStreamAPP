@@ -569,7 +569,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: const Text('تفعيل الإشعارات'),
                   subtitle: const Text('استقبال إشعارات التطبيق في الخلفية'),
                   value: AppSettings.notificationsEnabled,
-                  activeColor: AppColors.primary,
+                  activeTrackColor: AppColors.primary,
                   onChanged: (value) {
                     AppSounds.playClick();
                     setState(() {
@@ -582,7 +582,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: const Text('الاستغاثات العاجلة'),
                   subtitle: const Text('تنبيهات فورية لطلبات الدم الحرجة بأسوان'),
                   value: AppSettings.urgentAlertsEnabled,
-                  activeColor: AppColors.primary,
+                  activeTrackColor: AppColors.primary,
                   onChanged: (value) {
                     AppSounds.playClick();
                     setState(() {
@@ -595,7 +595,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: const Text('صوت الإشعارات والتنبيه'),
                   subtitle: const Text('تشغيل أو إيقاف صدى التنبيه'),
                   value: AppSettings.soundEnabled,
-                  activeColor: AppColors.primary,
+                  activeTrackColor: AppColors.primary,
                   onChanged: (value) {
                     setState(() {
                       AppSettings.soundEnabled = value;
