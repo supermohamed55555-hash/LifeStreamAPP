@@ -6,6 +6,7 @@ import '../features/search/search_screen.dart';
 import '../features/map/map_screen.dart';
 import '../features/requests/requests_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/auth/splash_screen.dart';
 import '../features/auth/welcome_screen.dart';
 import '../features/auth/login_register_screen.dart';
 import '../features/requests/create_request_screen.dart';
@@ -19,7 +20,7 @@ final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
-  initialLocation: '/welcome',
+  initialLocation: '/splash', // ⬅️ اتغير
   routes: [
     // Bottom Navigation Shell Route
     StatefulShellRoute.indexedStack(
@@ -76,6 +77,11 @@ final GoRouter appRouter = GoRouter(
     ),
 
     // Standalone Full-screen Routes
+    GoRoute( // ⬅️ جديد
+      path: '/splash',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const SplashScreen(),
+    ),
     GoRoute(
       path: '/welcome',
       parentNavigatorKey: _rootNavigatorKey,
