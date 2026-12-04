@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../models/hospital_model.dart';
@@ -16,20 +14,9 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
-  late final MapController _mapController;
   HospitalModel? _selectedHospital;
   String _selectedFilter = 'الكل';
   final TextEditingController _searchController = TextEditingController();
-
-  // Aswan Central Coordinates
-  final LatLng _aswanCenter = const LatLng(24.0889, 32.8997);
-  double _currentZoom = 13.0;
-
-  @override
-  void initState() {
-    super.initState();
-    _mapController = MapController();
-  }
 
   @override
   void didChangeDependencies() {
@@ -43,26 +30,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void dispose() {
     _searchController.dispose();
-    _mapController.dispose();
     super.dispose();
-  }
-
-  void _zoomIn() {
-    setState(() {
-      _currentZoom = (_currentZoom + 1).clamp(3.0, 18.0);
-      _mapController.move(_mapController.camera.center, _currentZoom);
-    });
-  }
-
-  void _zoomOut() {
-    setState(() {
-      _currentZoom = (_currentZoom - 1).clamp(3.0, 18.0);
-      _mapController.move(_mapController.camera.center, _currentZoom);
-    });
-  }
-
-  void _recenterMap() {
-    _mapController.move(_aswanCenter, 13.0);
   }
 
   @override
@@ -72,7 +40,7 @@ class _MapScreenState extends State<MapScreen> {
     final mockService = Provider.of<MockDataService>(context);
     final hospitals = mockService.hospitals;
 
-    // Filter hospitals based on filter chip or search query
+    // Filter hospitals
     final filteredHospitals = hospitals.where((h) {
       final query = _searchController.text.trim();
       final matchesQuery = query.isEmpty || h.name.contains(query) || h.address.contains(query);
@@ -86,91 +54,111 @@ class _MapScreenState extends State<MapScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('خريطة المستشفيات والتبرع'),
+        title: const Text('خريطة المستشفيات والتبرع بأسوان'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'إعادة ضبط الخريطة',
-            onPressed: _recenterMap,
+            onPressed: () {
+              setState(() {
+                if (hospitals.isNotEmpty) {
+                  _selectedHospital = hospitals.first;
+                }
+              });
+            },
           ),
         ],
       ),
       body: Stack(
         children: [
-          // FlutterMap Tile Viewport
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: _aswanCenter,
-              initialZoom: 13.0,
-              onTap: (_, __) {
-                // Keep selected hospital or dismiss
-              },
+          // 1. Stylized Vector Aswan Map Canvas (100% Offline Reliable)
+          Container(
+            color: isDark ? const Color(0xFF181A1B) : const Color(0xFFF4F1EA),
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: AswanMapPainter(isDark: isDark),
             ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.lifestream.lifestream',
-              ),
-              MarkerLayer(
-                markers: filteredHospitals.map((hosp) {
-                  final isSelected = _selectedHospital?.id == hosp.id;
-                  final isUrgentO = hosp.urgentBloodTypes.contains('O-');
+          ),
 
-                  return Marker(
-                    point: LatLng(hosp.latitude, hosp.longitude),
-                    width: isSelected ? 120 : 90,
-                    height: isSelected ? 80 : 65,
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _selectedHospital = hosp;
-                        });
-                        _mapController.move(LatLng(hosp.latitude, hosp.longitude), 14.5);
-                      },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Blood Badge Pill
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: isUrgentO ? AppColors.primary : AppColors.primaryDark,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: Colors.white, width: 2),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Colors.black26,
-                                  blurRadius: 4,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Text(
-                              hosp.urgentBloodTypes.isNotEmpty ? hosp.urgentBloodTypes.first : 'A+',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ),
-                          // Pin Icon
-                          Icon(
-                            Icons.location_on_rounded,
-                            color: isSelected ? AppColors.primary : AppColors.primaryDark,
-                            size: isSelected ? 34 : 26,
+          // 2. Hospital Interactive Pins Placed on Canvas
+          ...filteredHospitals.asMap().entries.map((entry) {
+            final index = entry.key;
+            final hosp = entry.value;
+            final isSelected = _selectedHospital?.id == hosp.id;
+
+            // Generate visual positions across the canvas based on index
+            final alignments = [
+              const Alignment(-0.2, -0.3), // University
+              const Alignment(0.4, 0.1),  // Friendship
+              const Alignment(-0.5, 0.2), // Health Insurance
+              const Alignment(0.3, -0.6), // Kom Ombo
+              const Alignment(-0.3, -0.8),// Edfu
+            ];
+            final alignment = alignments[index % alignments.length];
+
+            return Align(
+              alignment: alignment,
+              child: GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _selectedHospital = hosp;
+                  });
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isSelected ? AppColors.primary : AppColors.primaryDark,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white, width: 2),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black38,
+                            blurRadius: 6,
+                            offset: Offset(0, 3),
                           ),
                         ],
                       ),
+                      child: Text(
+                        hosp.urgentBloodTypes.isNotEmpty ? hosp.urgentBloodTypes.first : 'O-',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
-                  );
-                }).toList(),
+                    const SizedBox(height: 2),
+                    Icon(
+                      Icons.location_on_rounded,
+                      color: isSelected ? AppColors.primary : Colors.red.shade800,
+                      size: isSelected ? 38 : 30,
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (isDark ? AppColors.darkSurface : AppColors.surface).withAlpha(230),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Text(
+                        hosp.name.split(' ').take(2).join(' '),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            );
+          }),
 
-          // Top Floating Search & Filter Bar
+          // 3. Top Floating Search & Filter Bar
           Positioned(
             top: 12,
             left: 12,
@@ -258,40 +246,7 @@ class _MapScreenState extends State<MapScreen> {
             ),
           ),
 
-          // Map Control Floating Buttons (Zoom +, Zoom -, Location GPS)
-          Positioned(
-            left: 16,
-            bottom: 220,
-            child: Column(
-              children: [
-                FloatingActionButton.small(
-                  heroTag: 'zoom_in',
-                  backgroundColor: isDark ? AppColors.darkSurface : AppColors.surface,
-                  foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                  onPressed: _zoomIn,
-                  child: const Icon(Icons.add_rounded),
-                ),
-                const SizedBox(height: 6),
-                FloatingActionButton.small(
-                  heroTag: 'zoom_out',
-                  backgroundColor: isDark ? AppColors.darkSurface : AppColors.surface,
-                  foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                  onPressed: _zoomOut,
-                  child: const Icon(Icons.remove_rounded),
-                ),
-                const SizedBox(height: 6),
-                FloatingActionButton.small(
-                  heroTag: 'gps_center',
-                  backgroundColor: isDark ? AppColors.darkSurface : AppColors.surface,
-                  foregroundColor: AppColors.primary,
-                  onPressed: _recenterMap,
-                  child: const Icon(Icons.my_location_rounded),
-                ),
-              ],
-            ),
-          ),
-
-          // Bottom Sheet Card overlay over map
+          // 4. Bottom Sheet Card Overlay over map
           if (_selectedHospital != null)
             Positioned(
               left: 0,
@@ -304,7 +259,7 @@ class _MapScreenState extends State<MapScreen> {
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withAlpha(30),
+                      color: Colors.black.withAlpha(35),
                       blurRadius: 16,
                       offset: const Offset(0, -4),
                     ),
@@ -449,7 +404,7 @@ class _MapScreenState extends State<MapScreen> {
 
                     const SizedBox(height: 14),
 
-                    // Action Buttons
+                    // Action Buttons (Overflow protected with Flexible & FittedBox)
                     Row(
                       children: [
                         Expanded(
@@ -491,4 +446,49 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
   }
+}
+
+// Stylized Offline Vector Map Painter for Aswan
+class AswanMapPainter extends CustomPainter {
+  final bool isDark;
+
+  AswanMapPainter({required this.isDark});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paintBg = Paint()
+      ..color = isDark ? const Color(0xFF181A1B) : const Color(0xFFF4F1EA)
+      ..style = PaintingStyle.fill;
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), paintBg);
+
+    // Draw River Nile Curve
+    final nilePaint = Paint()
+      ..color = isDark ? const Color(0xFF1E3A5F) : const Color(0xFFB3D1F2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 46
+      ..strokeCap = StrokeCap.round;
+
+    final nilePath = Path()
+      ..moveTo(size.width * 0.5, -20)
+      ..quadraticBezierTo(size.width * 0.35, size.height * 0.3, size.width * 0.4, size.height * 0.6)
+      ..quadraticBezierTo(size.width * 0.45, size.height * 0.8, size.width * 0.38, size.height + 20);
+
+    canvas.drawPath(nilePath, nilePaint);
+
+    // Draw Sadat Road
+    final roadPaint = Paint()
+      ..color = isDark ? const Color(0xFF2C2C2C) : const Color(0xFFE5DFC5)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10
+      ..strokeCap = StrokeCap.round;
+
+    final roadPath = Path()
+      ..moveTo(size.width * 0.2, 0)
+      ..quadraticBezierTo(size.width * 0.3, size.height * 0.5, size.width * 0.25, size.height);
+
+    canvas.drawPath(roadPath, roadPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
