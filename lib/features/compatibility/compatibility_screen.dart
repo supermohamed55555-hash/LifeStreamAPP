@@ -4,6 +4,20 @@ import '../../core/constants.dart';
 import '../../widgets/blood_type_chip.dart';
 import '../../widgets/primary_button.dart';
 
+class _BloodInfo {
+  final String role;
+  final String desc;
+  final List<String> canGive;
+  final List<String> canReceive;
+
+  const _BloodInfo({
+    required this.role,
+    required this.desc,
+    required this.canGive,
+    required this.canReceive,
+  });
+}
+
 class CompatibilityScreen extends StatefulWidget {
   const CompatibilityScreen({super.key});
 
@@ -14,61 +28,62 @@ class CompatibilityScreen extends StatefulWidget {
 class _CompatibilityScreenState extends State<CompatibilityScreen> {
   String _selectedType = 'O-';
 
-  // Compatibility Data Mapping
-  final Map<String, Map<String, dynamic>> _compatibilityData = {
-    'O-': {
-      'role': 'المتبرع العام الشامل',
-      'desc': 'أثمن فصيلة في غرف الطوارئ وعمليات الحوادث بأسوان.',
-      'canGive': ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
-      'canReceive': ['O-'],
-    },
-    'O+': {
-      'role': 'الفصيلة الأكثر انتشاراً',
-      'desc': 'تغذي الغالبية العظمى من المرضى حاملي عامل ريسوس الموجب.',
-      'canGive': ['O+', 'A+', 'B+', 'AB+'],
-      'canReceive': ['O+', 'O-'],
-    },
-    'A-': {
-      'role': 'فصيلة نادرة وعالية الأهمية',
-      'desc': 'مطلوبة بانتظام في أقسام الأورام وجراحات القلب.',
-      'canGive': ['A+', 'A-', 'AB+', 'AB-'],
-      'canReceive': ['A-', 'O-'],
-    },
-    'A+': {
-      'role': 'فصيلة شائعة ومؤثرة',
-      'desc': 'تغطي حاجة نسبة كبيرة من مرضى الجراحة والباطنة.',
-      'canGive': ['A+', 'AB+'],
-      'canReceive': ['A+', 'A-', 'O+', 'O-'],
-    },
-    'B-': {
-      'role': 'فصيلة عاجلة ونادرة',
-      'desc': 'تحتاج لمتابعة مستمرة بمخزون بنوك الدم بأسوان.',
-      'canGive': ['B+', 'B-', 'AB+', 'AB-'],
-      'canReceive': ['B-', 'O-'],
-    },
-    'B+': {
-      'role': 'فصيلة هامة للجراحات',
-      'desc': 'تُستخدم بكثرة في عمليات الطوارئ والباطنة.',
-      'canGive': ['B+', 'AB+'],
-      'canReceive': ['B+', 'B-', 'O+', 'O-'],
-    },
-    'AB-': {
-      'role': 'أندر فصيلة دم',
-      'desc': 'من أندر الفصائل ويتم التنسيق الفوري لمسجليها عند الطلب.',
-      'canGive': ['AB+', 'AB-'],
-      'canReceive': ['AB-', 'A-', 'B-', 'O-'],
-    },
-    'AB+': {
-      'role': 'المستقبل العام الشامل',
-      'desc': 'يمكن لصاحب هذه الفصيلة استقبال الدم من جميع الفصائل الأخرى.',
-      'canGive': ['AB+'],
-      'canReceive': ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
-    },
+  // Strongly typed compatibility data mapping
+  final Map<String, _BloodInfo> _compatibilityData = {
+    'O-': const _BloodInfo(
+      role: 'المتبرع العام الشامل',
+      desc: 'أثمن فصيلة في غرف الطوارئ وعمليات الحوادث بأسوان.',
+      canGive: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+      canReceive: ['O-'],
+    ),
+    'O+': const _BloodInfo(
+      role: 'الفصيلة الأكثر انتشاراً',
+      desc: 'تغذي الغالبية العظمى من المرضى حاملي عامل ريسوس الموجب.',
+      canGive: ['O+', 'A+', 'B+', 'AB+'],
+      canReceive: ['O+', 'O-'],
+    ),
+    'A-': const _BloodInfo(
+      role: 'فصيلة نادرة وعالية الأهمية',
+      desc: 'مطلوبة بانتظام في أقسام الأورام وجراحات القلب.',
+      canGive: ['A+', 'A-', 'AB+', 'AB-'],
+      canReceive: ['A-', 'O-'],
+    ),
+    'A+': const _BloodInfo(
+      role: 'فصيلة شائعة ومؤثرة',
+      desc: 'تغطي حاجة نسبة كبيرة من مرضى الجراحة والباطنة.',
+      canGive: ['A+', 'AB+'],
+      canReceive: ['A+', 'A-', 'O+', 'O-'],
+    ),
+    'B-': const _BloodInfo(
+      role: 'فصيلة عاجلة ونادرة',
+      desc: 'تحتاج لمتابعة مستمرة بمخزون بنوك الدم بأسوان.',
+      canGive: ['B+', 'B-', 'AB+', 'AB-'],
+      canReceive: ['B-', 'O-'],
+    ),
+    'B+': const _BloodInfo(
+      role: 'فصيلة هامة للجراحات',
+      desc: 'تُستخدم بكثرة في عمليات الطوارئ والباطنة.',
+      canGive: ['B+', 'AB+'],
+      canReceive: ['B+', 'B-', 'O+', 'O-'],
+    ),
+    'AB-': const _BloodInfo(
+      role: 'أندر فصيلة دم',
+      desc: 'من أندر الفصائل ويتم التنسيق الفوري لمسجليها عند الطلب.',
+      canGive: ['AB+', 'AB-'],
+      canReceive: ['AB-', 'A-', 'B-', 'O-'],
+    ),
+    'AB+': const _BloodInfo(
+      role: 'المستقبل العام الشامل',
+      desc: 'يمكن لصاحب هذه الفصيلة استقبال الدم من جميع الفصائل الأخرى.',
+      canGive: ['AB+'],
+      canReceive: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+    ),
   };
 
   bool _canDonate(String donor, String recipient) {
-    final canGiveList = _compatibilityData[donor]?['canGive'] as List<String>? ?? [];
-    return canGiveList.contains(recipient);
+    final info = _compatibilityData[donor];
+    if (info == null) return false;
+    return info.canGive.contains(recipient);
   }
 
   @override
@@ -76,9 +91,10 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    final currentData = _compatibilityData[_selectedType]!;
-    final canGive = currentData['canGive'] as List<String>;
-    final canReceive = currentData['canReceive'] as List<String>;
+    // Safe lookup with fallback to O-
+    final currentData = _compatibilityData[_selectedType] ?? _compatibilityData['O-']!;
+    final canGive = currentData.canGive;
+    final canReceive = currentData.canReceive;
 
     return Scaffold(
       appBar: AppBar(
@@ -113,6 +129,7 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           'كيف يعمل توافق فصائل الدم؟',
@@ -184,6 +201,7 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   // Card Header
                   Row(
@@ -209,28 +227,37 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Row(
                               children: [
-                                Text(
-                                  'فصيلة $_selectedType',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w800,
+                                Expanded(
+                                  child: Text(
+                                    'فصيلة $_selectedType',
+                                    style: theme.textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primaryContainer,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    currentData['role'],
-                                    style: theme.textTheme.labelMedium?.copyWith(
-                                      color: AppColors.primary,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 11,
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryContainer,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      currentData.role,
+                                      style: theme.textTheme.labelMedium?.copyWith(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 11,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ),
@@ -238,7 +265,7 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              currentData['desc'],
+                              currentData.desc,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                                 fontSize: 12,
@@ -265,6 +292,7 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Row(
                                 children: [
@@ -315,6 +343,7 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               Row(
                                 children: [
@@ -359,13 +388,16 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
 
                   const SizedBox(height: 14),
 
-                  PrimaryButton(
-                    text: 'اطلب تبرع لهذه الفصيلة الآن',
-                    icon: Icons.add_alert_rounded,
-                    height: 42,
-                    onPressed: () {
-                      context.push('/create-request');
-                    },
+                  SizedBox(
+                    width: double.infinity,
+                    child: PrimaryButton(
+                      text: 'اطلب تبرع لهذه الفصيلة الآن',
+                      icon: Icons.add_alert_rounded,
+                      height: 42,
+                      onPressed: () {
+                        context.push('/create-request');
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -390,83 +422,91 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
             ),
             const SizedBox(height: 10),
 
-            // Responsive Clean Table Widget
-            Container(
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface : AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : AppColors.border,
-                ),
-              ),
-              child: Table(
-                columnWidths: const {
-                  0: IntrinsicColumnWidth(),
-                  1: FlexColumnWidth(),
-                  2: FlexColumnWidth(),
-                  3: FlexColumnWidth(),
-                  4: FlexColumnWidth(),
-                  5: FlexColumnWidth(),
-                  6: FlexColumnWidth(),
-                  7: FlexColumnWidth(),
-                  8: FlexColumnWidth(),
-                },
-                border: TableBorder.all(
-                  color: isDark ? AppColors.darkBorder : AppColors.border,
-                  width: 0.8,
-                ),
-                children: [
-                  TableRow(
+            // 100% Robust Horizontally Scrollable Matrix Grid with explicit height (340)
+            SizedBox(
+              height: 340,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: 420,
+                  child: Container(
                     decoration: BoxDecoration(
-                      color: isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceVariant,
+                      color: isDark ? AppColors.darkSurface : AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isDark ? AppColors.darkBorder : AppColors.border,
+                      ),
                     ),
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                        child: Text('المتبرع/المستقبل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 9), textAlign: TextAlign.center),
-                      ),
-                      ...AppConstants.bloodTypes.map((t) => Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-                        child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 10), textAlign: TextAlign.center),
-                      )),
-                    ],
-                  ),
-                  ...AppConstants.bloodTypes.map((donor) {
-                    final isHighlighted = donor == _selectedType;
-                    return TableRow(
-                      decoration: BoxDecoration(
-                        color: isHighlighted
-                            ? AppColors.primaryContainer.withAlpha(isDark ? 80 : 180)
-                            : null,
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                          child: Text(
-                            donor,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 11,
-                              color: isHighlighted ? AppColors.primary : null,
-                            ),
-                            textAlign: TextAlign.center,
+                        // Header Row
+                        Container(
+                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                          decoration: BoxDecoration(
+                            color: isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceVariant,
+                            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                          ),
+                          child: Row(
+                            children: [
+                              const SizedBox(
+                                width: 70,
+                                child: Text('المتبرع/المستقبل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 9), textAlign: TextAlign.center),
+                              ),
+                              ...AppConstants.bloodTypes.map((t) => Expanded(
+                                child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11), textAlign: TextAlign.center),
+                              )),
+                            ],
                           ),
                         ),
-                        ...AppConstants.bloodTypes.map((recipient) {
-                          final ok = _canDonate(donor, recipient);
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                            child: Center(
-                              child: ok
-                                  ? const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 14)
-                                  : Text('—', style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textDisabled, fontSize: 11)),
+                        // Data Rows
+                        ...AppConstants.bloodTypes.map((donor) {
+                          final isHighlighted = donor == _selectedType;
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: isHighlighted
+                                  ? AppColors.primaryContainer.withAlpha(isDark ? 80 : 180)
+                                  : null,
+                              border: Border(
+                                top: BorderSide(
+                                  color: isDark ? AppColors.darkBorder : AppColors.border,
+                                  width: 0.5,
+                                ),
+                              ),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 70,
+                                  child: Text(
+                                    donor,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11,
+                                      color: isHighlighted ? AppColors.primary : null,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                                ...AppConstants.bloodTypes.map((recipient) {
+                                  final ok = _canDonate(donor, recipient);
+                                  return Expanded(
+                                    child: Center(
+                                      child: ok
+                                          ? const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 16)
+                                          : Text('—', style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textDisabled, fontSize: 11)),
+                                    ),
+                                  );
+                                }),
+                              ],
                             ),
                           );
                         }),
                       ],
-                    );
-                  }),
-                ],
+                    ),
+                  ),
+                ),
               ),
             ),
 
@@ -484,6 +524,7 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
                     children: [
@@ -584,6 +625,7 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           'المركز الإقليمي لنقل الدم بأسوان',
@@ -618,7 +660,9 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
                       backgroundColor: Colors.white,
                       foregroundColor: AppColors.primary,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       textStyle: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -656,6 +700,7 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   title,
