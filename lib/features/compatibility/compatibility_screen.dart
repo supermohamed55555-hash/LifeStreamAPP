@@ -390,76 +390,83 @@ class _CompatibilityScreenState extends State<CompatibilityScreen> {
             ),
             const SizedBox(height: 10),
 
-            // Robust Table Widget
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Container(
-                width: 360,
-                decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurface : AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isDark ? AppColors.darkBorder : AppColors.border,
-                  ),
+            // Responsive Clean Table Widget
+            Container(
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.darkSurface : AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.border,
                 ),
-                child: Table(
-                  border: TableBorder.all(
-                    color: isDark ? AppColors.darkBorder : AppColors.border,
-                    width: 0.8,
+              ),
+              child: Table(
+                columnWidths: const {
+                  0: IntrinsicColumnWidth(),
+                  1: FlexColumnWidth(),
+                  2: FlexColumnWidth(),
+                  3: FlexColumnWidth(),
+                  4: FlexColumnWidth(),
+                  5: FlexColumnWidth(),
+                  6: FlexColumnWidth(),
+                  7: FlexColumnWidth(),
+                  8: FlexColumnWidth(),
+                },
+                border: TableBorder.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.border,
+                  width: 0.8,
+                ),
+                children: [
+                  TableRow(
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceVariant,
+                    ),
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                        child: Text('المتبرع/المستقبل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 9), textAlign: TextAlign.center),
+                      ),
+                      ...AppConstants.bloodTypes.map((t) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                        child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 10), textAlign: TextAlign.center),
+                      )),
+                    ],
                   ),
-                  children: [
-                    TableRow(
+                  ...AppConstants.bloodTypes.map((donor) {
+                    final isHighlighted = donor == _selectedType;
+                    return TableRow(
                       decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkSurfaceContainer : AppColors.surfaceVariant,
+                        color: isHighlighted
+                            ? AppColors.primaryContainer.withAlpha(isDark ? 80 : 180)
+                            : null,
                       ),
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                          child: Text('المتبرع / المستقبل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10), textAlign: TextAlign.center),
-                        ),
-                        ...AppConstants.bloodTypes.map((t) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11), textAlign: TextAlign.center),
-                        )),
-                      ],
-                    ),
-                    ...AppConstants.bloodTypes.map((donor) {
-                      final isHighlighted = donor == _selectedType;
-                      return TableRow(
-                        decoration: BoxDecoration(
-                          color: isHighlighted
-                              ? AppColors.primaryContainer.withAlpha(isDark ? 80 : 180)
-                              : null,
-                        ),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                            child: Text(
-                              donor,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                                color: isHighlighted ? AppColors.primary : null,
-                              ),
-                              textAlign: TextAlign.center,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                          child: Text(
+                            donor,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                              color: isHighlighted ? AppColors.primary : null,
                             ),
+                            textAlign: TextAlign.center,
                           ),
-                          ...AppConstants.bloodTypes.map((recipient) {
-                            final ok = _canDonate(donor, recipient);
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              child: Center(
-                                child: ok
-                                    ? const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 16)
-                                    : Text('—', style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textDisabled, fontSize: 12)),
-                              ),
-                            );
-                          }),
-                        ],
-                      );
-                    }),
-                  ],
-                ),
+                        ),
+                        ...AppConstants.bloodTypes.map((recipient) {
+                          final ok = _canDonate(donor, recipient);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                            child: Center(
+                              child: ok
+                                  ? const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 14)
+                                  : Text('—', style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textDisabled, fontSize: 11)),
+                            ),
+                          );
+                        }),
+                      ],
+                    );
+                  }),
+                ],
               ),
             ),
 
