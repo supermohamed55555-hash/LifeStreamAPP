@@ -20,7 +20,7 @@ final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
-  initialLocation: '/splash', // ⬅️ اتغير
+  initialLocation: '/splash',
   routes: [
     // Bottom Navigation Shell Route
     StatefulShellRoute.indexedStack(
