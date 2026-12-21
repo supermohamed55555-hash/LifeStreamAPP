@@ -1052,15 +1052,25 @@ onToggleAvailability: () {
             ),
           )
         else
-          ...filteredRequests.map((req) {
-            return HospitalRequestCard(
-              request: req,
-              onDonatePressed: () => context.push('/request-details/${req.id}'),
-              onTap: () => context.push('/request-details/${req.id}'),
-              onSharePressed: () => _shareRequestSummary(context, req),
-              onDirectionsPressed: () => context.go('/map'),
-            );
-          }),
+  ListView.builder(
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    itemCount: filteredRequests.length,
+    itemBuilder: (context, index) {
+      final req = filteredRequests[index];
+
+      return HospitalRequestCard(
+        request: req,
+        onDonatePressed: () =>
+            context.push('/request-details/${req.id}'),
+        onTap: () =>
+            context.push('/request-details/${req.id}'),
+        onSharePressed: () =>
+            _shareRequestSummary(context, req),
+        onDirectionsPressed: () => context.go('/map'),
+      );
+    },
+  ),
       ],
     );
   }
