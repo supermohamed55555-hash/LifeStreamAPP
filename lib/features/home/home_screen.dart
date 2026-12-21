@@ -9,6 +9,9 @@ import '../../widgets/hospital_request_card.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/requests_provider.dart';
 import '../../providers/notifications_provider.dart';
+import '../../providers/donors_provider.dart';
+import '../../providers/donations_provider.dart';
+import '../../providers/hospitals_provider.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -321,6 +324,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final authProvider = context.watch<AuthProvider>();
 final requestsProvider = context.watch<RequestsProvider>();
 final notificationsProvider = context.watch<NotificationsProvider>();
+final donorsProvider = context.watch<DonorsProvider>();
+final donationsProvider = context.watch<DonationsProvider>();
+final hospitalsProvider = context.watch<HospitalsProvider>();
+final donorsCount = donorsProvider.donors.length;
+
+final successfulDonations = donationsProvider.donations
+    .where((donation) => donation.status == 'completed')
+    .length;
+
+final areasCount = hospitalsProvider.hospitals
+    .map((hospital) => hospital.address.trim())
+    .where((address) => address.isNotEmpty)
+    .toSet()
+    .length;
 
 final currentUser = authProvider.currentUser;
 
@@ -365,7 +382,13 @@ onToggleAvailability: () {
               const SizedBox(height: 16),
               _buildHeroBanner(theme),
               const SizedBox(height: 22),
-              _buildStatsSection(theme, isDark),
+              _buildStatsSection(
+  theme,
+  isDark,
+  donorsCount: donorsCount,
+  successfulDonations: successfulDonations,
+  areasCount: areasCount,
+),
               const SizedBox(height: 22),
               _buildQuickServicesSection(theme, isDark),
               const SizedBox(height: 22),
@@ -707,7 +730,13 @@ onToggleAvailability: () {
     );
   }
 
-  Widget _buildStatsSection(ThemeData theme, bool isDark) {
+  Widget _buildStatsSection(
+  ThemeData theme,
+  bool isDark, {
+  required int donorsCount,
+  required int successfulDonations,
+  required int areasCount,
+}) {
     final secondaryColor =
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
@@ -752,7 +781,7 @@ onToggleAvailability: () {
               Expanded(
                 child: _StatMiniCard(
                   icon: Icons.location_city_rounded,
-                  value: '+50',
+                  value: areasCount.toString(),
                   label: 'منطقة مغطاة',
                   iconBgColor: isDark
                       ? AppColors.darkPrimaryContainer
@@ -765,7 +794,7 @@ onToggleAvailability: () {
               Expanded(
                 child: _StatMiniCard(
                   icon: Icons.check_circle_outline_rounded,
-                  value: '+1,200',
+                  value: successfulDonations.toString(),
                   label: 'عملية ناجحة',
                   iconBgColor: AppColors.successContainer,
                   iconColor: AppColors.success,
@@ -777,7 +806,7 @@ onToggleAvailability: () {
               Expanded(
                 child: _StatMiniCard(
                   icon: Icons.group_outlined,
-                  value: '+2,500',
+                  value: donorsCount.toString(),
                   label: 'متبرع مسجل',
                   iconBgColor: isDark
                       ? AppColors.darkPrimaryContainer
