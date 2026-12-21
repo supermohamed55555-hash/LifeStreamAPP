@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../models/hospital_model.dart';
-import '../../services/mock_data_service.dart';
+import '../../providers/hospitals_provider.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/outlined_app_button.dart';
+import '../../widgets/loading_view.dart';
+import '../../widgets/error_view.dart';
+import '../../widgets/empty_view.dart';
+import '../../providers/load_status.enum.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -19,15 +23,6 @@ class _MapScreenState extends State<MapScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final mockService = Provider.of<MockDataService>(context, listen: false);
-    if (_selectedHospital == null && mockService.hospitals.isNotEmpty) {
-      _selectedHospital = mockService.hospitals.first;
-    }
-  }
-
-  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -37,8 +32,33 @@ class _MapScreenState extends State<MapScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final mockService = Provider.of<MockDataService>(context);
-    final hospitals = mockService.hospitals;
+    final hospitalsProv = context.watch<HospitalsProvider>();
+
+    if (hospitalsProv.status == LoadStatus.loading) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('خريطة المستشفيات والتبرع بأسوان')),
+        body: const LoadingView(message: 'جاري تحميل خريطة ومستشفيات أسوان...'),
+      );
+    }
+
+    if (hospitalsProv.status == LoadStatus.error) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('خريطة المستشفيات والتبرع بأسوان')),
+        body: ErrorView(message: hospitalsProv.errorMessage ?? 'حدث خطأ في تحميل الخريطة', onRetry: () => hospitalsProv.reload()),
+      );
+    }
+
+    if (hospitalsProv.status == LoadStatus.empty || hospitalsProv.hospitals.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('خريطة المستشفيات والتبرع بأسوان')),
+        body: EmptyView(message: 'لا توجد مستشفيات مسجلة حالياً', icon: Icons.map_outlined, onAction: () => hospitalsProv.reload(), actionLabel: 'إعادة المحاولة'),
+      );
+    }
+
+    final hospitals = hospitalsProv.hospitals;
+    if (_selectedHospital == null && hospitals.isNotEmpty) {
+      _selectedHospital = hospitals.first;
+    }
 
     // Filter hospitals
     final filteredHospitals = hospitals.where((h) {
@@ -73,7 +93,7 @@ class _MapScreenState extends State<MapScreen> {
         children: [
           // 1. Stylized Vector Aswan Map Canvas (100% Offline Reliable)
           Container(
-            color: isDark ? const Color(0xFF181A1B) : const Color(0xFFF4F1EA),
+            color: isDark ? AppColors.darkBackground : AppColors.background,
             child: CustomPaint(
               size: Size.infinite,
               painter: AswanMapPainter(isDark: isDark),
@@ -86,13 +106,12 @@ class _MapScreenState extends State<MapScreen> {
             final hosp = entry.value;
             final isSelected = _selectedHospital?.id == hosp.id;
 
-            // Generate visual positions across the canvas based on index
             final alignments = [
-              const Alignment(-0.2, -0.3), // University
-              const Alignment(0.4, 0.1),  // Friendship
-              const Alignment(-0.5, 0.2), // Health Insurance
-              const Alignment(0.3, -0.6), // Kom Ombo
-              const Alignment(-0.3, -0.8),// Edfu
+              const Alignment(-0.2, -0.3),
+              const Alignment(0.4, 0.1),
+              const Alignment(-0.5, 0.2),
+              const Alignment(0.3, -0.6),
+              const Alignment(-0.3, -0.8),
             ];
             final alignment = alignments[index % alignments.length];
 
@@ -133,7 +152,7 @@ class _MapScreenState extends State<MapScreen> {
                     const SizedBox(height: 2),
                     Icon(
                       Icons.location_on_rounded,
-                      color: isSelected ? AppColors.primary : Colors.red.shade800,
+                      color: isSelected ? AppColors.primary : AppColors.error,
                       size: isSelected ? 38 : 30,
                     ),
                     Container(
@@ -165,7 +184,6 @@ class _MapScreenState extends State<MapScreen> {
             right: 12,
             child: Column(
               children: [
-                // Search Input
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
@@ -210,7 +228,6 @@ class _MapScreenState extends State<MapScreen> {
 
                 const SizedBox(height: 8),
 
-                // Filter Chips Horizontal Bar
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -272,7 +289,6 @@ class _MapScreenState extends State<MapScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Drag Handle
                     Center(
                       child: Container(
                         width: 40,
@@ -285,7 +301,6 @@ class _MapScreenState extends State<MapScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Header Row: Emergency badge + Status
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -300,7 +315,7 @@ class _MapScreenState extends State<MapScreen> {
                               const Icon(Icons.emergency_rounded, color: AppColors.primary, size: 14),
                               const SizedBox(width: 4),
                               Text(
-                                'بحاجة ماسة لفصيلة ${_selectedHospital!.urgentBloodTypes.first} (${_selectedHospital!.requiredUnits} أكياس دم)',
+                                'بحاجة ماسة لفصيلة ${_selectedHospital!.urgentBloodTypes.isNotEmpty ? _selectedHospital!.urgentBloodTypes.first : 'O-'} (${_selectedHospital!.requiredUnits} أكياس دم)',
                                 style: const TextStyle(
                                   color: AppColors.primary,
                                   fontWeight: FontWeight.bold,
@@ -336,7 +351,6 @@ class _MapScreenState extends State<MapScreen> {
 
                     const SizedBox(height: 10),
 
-                    // Hospital Name & Address
                     Row(
                       children: [
                         Expanded(
@@ -382,7 +396,6 @@ class _MapScreenState extends State<MapScreen> {
 
                     const SizedBox(height: 10),
 
-                    // Distance & Logistics Pill Tag
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
@@ -404,7 +417,6 @@ class _MapScreenState extends State<MapScreen> {
 
                     const SizedBox(height: 14),
 
-                    // Action Buttons (Overflow protected with Flexible & FittedBox)
                     Row(
                       children: [
                         Expanded(
@@ -452,7 +464,7 @@ class _MapScreenState extends State<MapScreen> {
 class AswanMapPainter extends CustomPainter {
   final bool isDark;
 
-  AswanMapPainter({required this.isDark});
+  const AswanMapPainter({required this.isDark});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -490,5 +502,7 @@ class AswanMapPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant AswanMapPainter oldDelegate) {
+    return oldDelegate.isDark != isDark;
+  }
 }

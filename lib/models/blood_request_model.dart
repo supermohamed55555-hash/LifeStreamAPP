@@ -16,7 +16,12 @@ class BloodRequestModel {
   final String patientRoom;
   final double distanceKm;
 
-  BloodRequestModel({
+  // New persistence fields
+  final String status; // 'pending', 'active', 'rejected', 'closed'
+  final String createdBy; // userId
+  final String deadline;
+
+  const BloodRequestModel({
     required this.id,
     required this.hospitalId,
     required this.hospitalName,
@@ -33,7 +38,58 @@ class BloodRequestModel {
     this.doctorName = 'د. أحمد ناصر',
     this.patientRoom = 'قسم الطوارئ - غرفة 4',
     this.distanceKm = 2.4,
+    this.status = 'active',
+    this.createdBy = '',
+    this.deadline = '',
   });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'hospitalId': hospitalId,
+      'hospitalName': hospitalName,
+      'patientName': patientName,
+      'bloodType': bloodType,
+      'unitsNeeded': unitsNeeded,
+      'unitsCollected': unitsCollected,
+      'urgencyLevel': urgencyLevel,
+      'locationAddress': locationAddress,
+      'contactPhone': contactPhone,
+      'notes': notes,
+      'createdAt': createdAt,
+      'isFulfilled': isFulfilled,
+      'doctorName': doctorName,
+      'patientRoom': patientRoom,
+      'distanceKm': distanceKm,
+      'status': status,
+      'createdBy': createdBy,
+      'deadline': deadline,
+    };
+  }
+
+  factory BloodRequestModel.fromMap(Map<String, dynamic> map) {
+    return BloodRequestModel(
+      id: map['id'] ?? '',
+      hospitalId: map['hospitalId'] ?? '',
+      hospitalName: map['hospitalName'] ?? '',
+      patientName: map['patientName'] ?? '',
+      bloodType: map['bloodType'] ?? 'O+',
+      unitsNeeded: map['unitsNeeded'] ?? 1,
+      unitsCollected: map['unitsCollected'] ?? 0,
+      urgencyLevel: map['urgencyLevel'] ?? 'عاجل',
+      locationAddress: map['locationAddress'] ?? 'أسوان',
+      contactPhone: map['contactPhone'] ?? '',
+      notes: map['notes'] ?? '',
+      createdAt: map['createdAt'] ?? '',
+      isFulfilled: map['isFulfilled'] ?? false,
+      doctorName: map['doctorName'] ?? 'د. أحمد ناصر',
+      patientRoom: map['patientRoom'] ?? 'قسم الطوارئ',
+      distanceKm: (map['distanceKm'] ?? 2.4).toDouble(),
+      status: map['status'] ?? 'active',
+      createdBy: map['createdBy'] ?? '',
+      deadline: map['deadline'] ?? '',
+    );
+  }
 
   BloodRequestModel copyWith({
     String? id,
@@ -52,6 +108,9 @@ class BloodRequestModel {
     String? doctorName,
     String? patientRoom,
     double? distanceKm,
+    String? status,
+    String? createdBy,
+    String? deadline,
   }) {
     return BloodRequestModel(
       id: id ?? this.id,
@@ -70,6 +129,9 @@ class BloodRequestModel {
       doctorName: doctorName ?? this.doctorName,
       patientRoom: patientRoom ?? this.patientRoom,
       distanceKm: distanceKm ?? this.distanceKm,
+      status: status ?? this.status,
+      createdBy: createdBy ?? this.createdBy,
+      deadline: deadline ?? this.deadline,
     );
   }
 }
