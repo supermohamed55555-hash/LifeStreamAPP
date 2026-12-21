@@ -48,18 +48,32 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _handleRefresh() async {
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('تم تحديث البلاغات الفورية في أسوان'),
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
-      );
-  }
+  final requestsProvider = context.read<RequestsProvider>();
+  final donorsProvider = context.read<DonorsProvider>();
+  final donationsProvider = context.read<DonationsProvider>();
+  final hospitalsProvider = context.read<HospitalsProvider>();
+  final notificationsProvider = context.read<NotificationsProvider>();
+
+  await Future.wait([
+    requestsProvider.reload(),
+    donorsProvider.reload(),
+    donationsProvider.reload(),
+    hospitalsProvider.reload(),
+    notificationsProvider.reload(),
+  ]);
+
+  if (!mounted) return;
+
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      const SnackBar(
+        content: Text('تم تحديث البيانات بنجاح'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+      ),
+    );
+}
 
   void _showLocationPickerSheet(BuildContext context) {
     final theme = Theme.of(context);
