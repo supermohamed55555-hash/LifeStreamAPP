@@ -4,8 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../models/blood_request_model.dart';
-import '../../services/mock_data_service.dart';
+
 import '../../widgets/hospital_request_card.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/requests_provider.dart';
+import '../../providers/notifications_provider.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -315,12 +318,27 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final mockService = Provider.of<MockDataService>(context);
-    final currentUser = mockService.currentUser;
-    final bloodRequests = mockService.bloodRequests;
-    final unreadNotifs = mockService.unreadNotificationsCount;
-    final filteredRequests = _filterRequests(bloodRequests);
-    final firstName = currentUser.name.split(' ').first;
+    final authProvider = context.watch<AuthProvider>();
+final requestsProvider = context.watch<RequestsProvider>();
+final notificationsProvider = context.watch<NotificationsProvider>();
+
+final currentUser = authProvider.currentUser;
+
+final userName = currentUser?.name.trim() ?? '';
+final firstName = userName.isEmpty
+    ? 'ضيف'
+    : userName.split(' ').first;
+
+final filteredRequests = _filterRequests(
+  requestsProvider.activeRequests(),
+);
+
+final unreadNotifs = currentUser == null
+    ? 0
+    : notificationsProvider
+        .notificationsForCurrentUser(currentUser.id)
+        .where((notification) => !notification.isRead)
+        .length;
 
     return Scaffold(
       appBar: _buildAppBar(theme, isDark, unreadNotifs),
@@ -337,10 +355,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 theme,
                 isDark,
                 firstName: firstName,
-                isAvailable: currentUser.isAvailable,
-                onToggleAvailability: () {
-                  mockService.toggleUserAvailability(!currentUser.isAvailable);
-                },
+                isAvailable: currentUser?.isAvailable ?? false,
+onToggleAvailability: () {
+  if (currentUser != null) {
+    authProvider.setAvailability(!currentUser.isAvailable);
+  }
+},
               ),
               const SizedBox(height: 16),
               _buildHeroBanner(theme),
