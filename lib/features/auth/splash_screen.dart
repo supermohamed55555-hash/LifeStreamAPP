@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/load_status.enum.dart';
+import '../../widgets/error_view.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -16,6 +20,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _fade;
   late final Animation<double> _scale;
   Timer? _timer;
+  String? _error;
 
   @override
   void initState() {
@@ -33,9 +38,37 @@ class _SplashScreenState extends State<SplashScreen>
     );
     _controller.forward();
 
-    _timer = Timer(const Duration(milliseconds: 2800), () {
-      if (mounted) context.go('/welcome');
-    });
+    _timer = Timer(const Duration(milliseconds: 2800), _goNext);
+  }
+
+  // بيستنى الجلسة تتحمل وبعدين يقرر يروح فين
+  Future<void> _goNext() async {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+
+    while (auth.status == LoadStatus.loading) {
+      await Future.delayed(const Duration(milliseconds: 100));
+      if (!mounted) return;
+    }
+
+    if (auth.status == LoadStatus.error) {
+      setState(() => _error = auth.errorMessage ?? 'حدث خطأ ما');
+      return;
+    }
+
+    if (auth.isLoggedIn) {
+      context.go('/home');
+    } else if (auth.onboardingSeen) {
+      context.go('/login-register?tab=login');
+    } else {
+      context.go('/welcome');
+    }
+  }
+
+  Future<void> _retry() async {
+    setState(() => _error = null);
+    await context.read<AuthProvider>().reload();
+    await _goNext();
   }
 
   @override
@@ -48,6 +81,12 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
+    if (_error != null) {
+      return Scaffold(
+        body: ErrorView(message: _error!, onRetry: _retry),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.primary,
