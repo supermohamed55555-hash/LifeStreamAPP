@@ -39,14 +39,12 @@ class AuthProvider extends ChangeNotifier {
       final currentUserId = settingsBox.get('current_user_id');
       if (currentUserId != null) {
         _currentUser = await _userRepo.getUserById(currentUserId);
-      }
-
-      // If no session found, default to demo donor so app works seamlessly with existing UI screens
-      if (_currentUser == null) {
-        _currentUser = await _userRepo.getUserById('user_donor_1');
-        if (_currentUser != null) {
-          await settingsBox.put('current_user_id', _currentUser!.id);
+        // If saved session user no longer exists in DB, clear session
+        if (_currentUser == null) {
+          await settingsBox.delete('current_user_id');
         }
+      } else {
+        _currentUser = null;
       }
 
       _status = LoadStatus.data;
