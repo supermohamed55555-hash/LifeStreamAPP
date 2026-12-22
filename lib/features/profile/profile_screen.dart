@@ -3,7 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/theme_provider.dart';
-import '../../services/mock_data_service.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/donations_provider.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -13,13 +14,149 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  void _showEditProfileBottomSheet(BuildContext context, AuthProvider authProvider) {
+    final user = authProvider.currentUser;
+    if (user == null) return;
+
+    final nameController = TextEditingController(text: user.name);
+    final phoneController = TextEditingController(text: user.phone);
+    final cityController = TextEditingController(text: user.city);
+    final areaController = TextEditingController(text: user.area);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom,
+            left: 16,
+            right: 16,
+            top: 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'تعديل البيانات الشخصية والطبية',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(labelText: 'الاسم الكامل'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phoneController,
+                decoration: const InputDecoration(labelText: 'رقم الهاتف'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: cityController,
+                decoration: const InputDecoration(labelText: 'المدينة'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: areaController,
+                decoration: const InputDecoration(labelText: 'المنطقة / الحي'),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    await authProvider.updateProfile(
+                      name: nameController.text.trim(),
+                      phone: phoneController.text.trim(),
+                      city: cityController.text.trim(),
+                      area: areaController.text.trim(),
+                    );
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تم تحديث البيانات بنجاح')),
+                    );
+                  },
+                  child: const Text('حفظ التعديلات'),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final themeProvider = Provider.of<ThemeProvider>(context);
-    final mockService = Provider.of<MockDataService>(context);
-    final currentUser = mockService.currentUser;
+    final authProvider = Provider.of<AuthProvider>(context);
+    final donationsProvider = Provider.of<DonationsProvider>(context);
+
+    final currentUser = authProvider.currentUser;
+
+    if (currentUser == null) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('حسابي والملف الطبي'),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.account_circle_outlined, size: 72, color: AppColors.primary),
+                const SizedBox(height: 16),
+                const Text(
+                  'أهلاً بك يا زائر',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'يرجى تسجيل الدخول أو إنشاء حساب لعرض ملفك الطبي وسجل التبرعات.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () => context.push('/login-register'),
+                  child: const Text('تسجيل الدخول / إنشاء حساب'),
+                ),
+                const SizedBox(height: 16),
+                SwitchListTile(
+                  secondary: const Icon(Icons.dark_mode_outlined, color: AppColors.primary),
+                  title: const Text('الوضع الليلي (Dark Mode)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  value: themeProvider.isDarkMode,
+                  activeTrackColor: AppColors.primary,
+                  onChanged: (val) {
+                    themeProvider.toggleTheme(val);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final userId = currentUser.id;
+    final history = donationsProvider.historyForCurrentUser(userId);
+    final stats = donationsProvider.myStats(userId);
+
+    final displayName = currentUser.name;
+    final displayBlood = currentUser.bloodType;
+    final displayCity = currentUser.city;
+    final displayArea = currentUser.area;
+    final isAvailable = currentUser.isAvailable;
+    final totalDonations = stats['totalDonations'] ?? history.length;
+    final livesSaved = stats['livesSaved'] ?? (totalDonations * 3);
 
     return Scaffold(
       appBar: AppBar(
@@ -64,7 +201,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         radius: 34,
                         backgroundColor: AppColors.primaryContainer,
                         child: Text(
-                          currentUser.name.isNotEmpty ? currentUser.name.substring(0, 1) : 'أ',
+                          displayName.isNotEmpty ? displayName.substring(0, 1) : 'أ',
                           style: theme.textTheme.headlineMedium?.copyWith(
                             color: AppColors.primary,
                             fontWeight: FontWeight.w800,
@@ -98,7 +235,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                currentUser.name,
+                                displayName,
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 17,
@@ -130,7 +267,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const Icon(Icons.location_on_rounded, size: 14, color: AppColors.primary),
                             const SizedBox(width: 4),
                             Text(
-                              '${currentUser.city}، حي العقاد',
+                              '$displayCity، $displayArea',
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                                 fontSize: 12,
@@ -148,7 +285,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
-                                currentUser.bloodType,
+                                displayBlood,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
@@ -236,10 +373,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ],
                       ),
                       Switch(
-                        value: currentUser.isAvailable,
+                        value: isAvailable,
                         activeTrackColor: AppColors.success,
                         onChanged: (val) {
-                          mockService.toggleUserAvailability(val);
+                          authProvider.setAvailability(val);
                         },
                       ),
                     ],
@@ -254,15 +391,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: currentUser.isAvailable ? AppColors.success : AppColors.textDisabled,
+                              color: isAvailable ? AppColors.success : AppColors.textDisabled,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            currentUser.isAvailable ? 'نشط الآن في نطاق 15 كم' : 'غير متوفر حالياً',
+                            isAvailable ? 'نشط الآن في نطاق 15 كم' : 'غير متوفر حالياً',
                             style: TextStyle(
-                              color: currentUser.isAvailable ? AppColors.success : AppColors.textDisabled,
+                              color: isAvailable ? AppColors.success : AppColors.textDisabled,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                             ),
@@ -270,7 +407,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ],
                       ),
                       Text(
-                        'آخر تحديث: اليوم 09:30 ص',
+                        'آخر تحديث: اليوم',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                           fontSize: 11,
@@ -299,7 +436,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       children: [
                         Text('إجمالي التبرعات', style: theme.textTheme.labelMedium?.copyWith(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary, fontSize: 11)),
                         const SizedBox(height: 4),
-                        Text('6', style: theme.textTheme.titleLarge?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w800, fontSize: 20)),
+                        Text('$totalDonations', style: theme.textTheme.titleLarge?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w800, fontSize: 20)),
                         const SizedBox(height: 2),
                         const Text('مرات تبرع', style: TextStyle(fontSize: 11)),
                       ],
@@ -319,7 +456,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       children: [
                         Text('أرواح أُنقذت', style: theme.textTheme.labelMedium?.copyWith(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary, fontSize: 11)),
                         const SizedBox(height: 4),
-                        Text('18', style: theme.textTheme.titleLarge?.copyWith(color: AppColors.success, fontWeight: FontWeight.w800, fontSize: 20)),
+                        Text('$livesSaved', style: theme.textTheme.titleLarge?.copyWith(color: AppColors.success, fontWeight: FontWeight.w800, fontSize: 20)),
                         const SizedBox(height: 2),
                         const Text('شخص ساهمت فيهم', style: TextStyle(fontSize: 11)),
                       ],
@@ -370,120 +507,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 TextButton(
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('عرض سجل جميع التبرعات السابقة (6 تبرعات)')),
+                      SnackBar(content: Text('عرض سجل جميع التبرعات السابقة (${history.length} تبرعات)')),
                     );
                   },
-                  child: Text('عرض الكل (6)', style: theme.textTheme.labelMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)),
+                  child: Text('عرض الكل (${history.length})', style: theme.textTheme.labelMedium?.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
             const SizedBox(height: 8),
 
-            // Donation Card 1
-            Container(
-              padding: const EdgeInsets.all(14),
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface : AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.border),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            if (history.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(20),
+                alignment: Alignment.center,
+                child: Text('لا توجد تبرعات مسجلة في سجلك حتى الآن', style: theme.textTheme.bodyMedium),
+              )
+            else
+              ...history.map((don) {
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.darkSurface : AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Row(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.local_hospital_rounded, color: AppColors.primary, size: 16),
-                          SizedBox(width: 6),
-                          Text('مستشفى أسوان الجامعي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          const Row(
+                            children: [
+                              Icon(Icons.local_hospital_rounded, color: AppColors.primary, size: 16),
+                              SizedBox(width: 6),
+                              Text('مستشفى أسوان الجامعي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text('كود التحقق: ${don.verificationCode}', style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary, fontSize: 12)),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.calendar_today_rounded, size: 12, color: AppColors.textSecondary),
+                              const SizedBox(width: 4),
+                              Text('${don.createdAt} • ', style: const TextStyle(fontSize: 11)),
+                              Text(don.status == 'completed' ? 'مكتمل' : 'مؤكد', style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 11)),
+                            ],
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text('قسم بنك الدم الإقليمي • وحدة رقم 4', style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary, fontSize: 12)),
-                      const SizedBox(height: 4),
-                      const Row(
-                        children: [
-                          Icon(Icons.calendar_today_rounded, size: 12, color: AppColors.textSecondary),
-                          SizedBox(width: 4),
-                          Text('15 يناير 2024 • ', style: TextStyle(fontSize: 11)),
-                          Text('دم كامل (450 مل)', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 11)),
-                        ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.successContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.workspace_premium_rounded, color: AppColors.success, size: 14),
+                            SizedBox(width: 4),
+                            Text('شهادة شكر', style: TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 11)),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.successContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.workspace_premium_rounded, color: AppColors.success, size: 14),
-                        SizedBox(width: 4),
-                        Text('شهادة شكر', style: TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 11)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Donation Card 2
-            Container(
-              padding: const EdgeInsets.all(14),
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface : AppColors.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.border),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.local_hospital_rounded, color: AppColors.primary, size: 16),
-                          SizedBox(width: 6),
-                          Text('مستشفى الصداقة التخصصي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text('حملة التبرع الميدانية • كورنيش النيل', style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary, fontSize: 12)),
-                      const SizedBox(height: 4),
-                      const Row(
-                        children: [
-                          Icon(Icons.calendar_today_rounded, size: 12, color: AppColors.textSecondary),
-                          SizedBox(width: 4),
-                          Text('10 أكتوبر 2023 • ', style: TextStyle(fontSize: 11)),
-                          Text('صفائح دموية', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 11)),
-                        ],
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.successContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.workspace_premium_rounded, color: AppColors.success, size: 14),
-                        SizedBox(width: 4),
-                        Text('شهادة شكر', style: TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 11)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                );
+              }),
 
             const SizedBox(height: 16),
 
@@ -503,11 +595,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     leading: const Icon(Icons.edit_outlined, color: AppColors.primary),
                     title: const Text('تعديل البيانات الشخصية والطبية', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                     trailing: const Icon(Icons.chevron_left_rounded),
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('شاشة تعديل البيانات الشخصية')),
-                      );
-                    },
+                    onTap: () => _showEditProfileBottomSheet(context, authProvider),
                   ),
                   const Divider(height: 1),
                   ListTile(
@@ -548,8 +636,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             ElevatedButton(
                               style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-                              onPressed: () {
+                              onPressed: () async {
                                 Navigator.pop(ctx);
+                                await authProvider.logout();
+                                if (!context.mounted) return;
                                 context.go('/welcome');
                               },
                               child: const Text('تأكيد الخروج'),
