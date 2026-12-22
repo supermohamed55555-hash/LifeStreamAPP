@@ -356,9 +356,9 @@ final areasCount = hospitalsProvider.hospitals
 
 final currentUser = authProvider.currentUser;
 
-final userName = currentUser?.name.trim() ?? '';
+final userName = authProvider.currentUser?.name.trim() ?? '';
 final firstName = userName.isEmpty
-    ? 'ضيف'
+    ? 'زائر'
     : userName.split(' ').first;
 
 final filteredRequests = _filterRequests(
@@ -384,16 +384,17 @@ final unreadNotifs = currentUser == null
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildGreetingRow(
-                theme,
-                isDark,
-                firstName: firstName,
-                isAvailable: currentUser?.isAvailable ?? false,
-onToggleAvailability: () {
-  if (currentUser != null) {
-    authProvider.setAvailability(!currentUser.isAvailable);
-  }
-},
-              ),
+  theme,
+  isDark,
+  firstName: firstName,
+  isAvailable: currentUser?.isAvailable ?? false,
+  showAvailability: currentUser != null,
+  onToggleAvailability: () {
+    if (currentUser != null) {
+      authProvider.setAvailability(!currentUser.isAvailable);
+    }
+  },
+),
               const SizedBox(height: 16),
               _buildHeroBanner(theme),
               const SizedBox(height: 22),
@@ -533,13 +534,14 @@ onToggleAvailability: () {
     );
   }
 
-  Widget _buildGreetingRow(
-    ThemeData theme,
-    bool isDark, {
-    required String firstName,
-    required bool isAvailable,
-    required VoidCallback onToggleAvailability,
-  }) {
+ Widget _buildGreetingRow(
+  ThemeData theme,
+  bool isDark, {
+  required String firstName,
+  required bool isAvailable,
+  required bool showAvailability,
+  required VoidCallback onToggleAvailability,
+}) {
     final secondaryColor =
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final statusColor = isAvailable ? AppColors.success : secondaryColor;
@@ -561,8 +563,10 @@ onToggleAvailability: () {
               ),
               const SizedBox(height: 2),
               Text(
-                'مستعد لإنقاذ حياة اليوم في أسوان؟',
-                style: theme.textTheme.bodyMedium?.copyWith(
+showAvailability
+    ? 'مستعد لإنقاذ حياة اليوم في أسوان؟'
+    : 'تصفح طلبات التبرع وساهم في إنقاذ حياة ❤️',                
+                  style: theme.textTheme.bodyMedium?.copyWith(
                   color: secondaryColor,
                   fontSize: 13,
                 ),
@@ -570,44 +574,46 @@ onToggleAvailability: () {
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        InkWell(
-          onTap: onToggleAvailability,
-          borderRadius: BorderRadius.circular(18),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        if (showAvailability) ...[
+  const SizedBox(width: 8),
+  InkWell(
+    onTap: onToggleAvailability,
+    borderRadius: BorderRadius.circular(18),
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
             decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface : AppColors.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: isDark ? AppColors.darkBorder : AppColors.border,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: statusColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  isAvailable ? 'متصل الآن' : 'غير متاح',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: statusColor,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                  ),
-                ),
-              ],
+              color: statusColor,
+              shape: BoxShape.circle,
             ),
           ),
-        ),
+          const SizedBox(width: 6),
+          Text(
+            isAvailable ? 'متصل الآن' : 'غير متاح',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: statusColor,
+              fontWeight: FontWeight.w700,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+],
       ],
     );
   }
