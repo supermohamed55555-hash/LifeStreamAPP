@@ -134,11 +134,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             children: [
                               const PulsingDot(),
                               const SizedBox(width: 8),
-                              Text(
-                                'شبكة طوارئ أسوان الموحدة',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: AppColors.primary,
-                                  fontWeight: FontWeight.w700,
+                              Flexible(
+                                child: Text(
+                                  'شبكة طوارئ أسوان الموحدة',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ],
@@ -186,7 +188,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                   'LifeStream Aswan',
                                   style: theme.textTheme.labelMedium?.copyWith(
                                     color: secondaryText,
-                                    fontSize: 12,
                                   ),
                                 ),
                               ],
@@ -218,7 +219,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withAlpha(10),
+                                color: theme.shadowColor.withAlpha(10),
                                 blurRadius: 10,
                                 offset: const Offset(0, 4),
                               ),
@@ -228,7 +229,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           child: Column(
                             children: [
                               SizedBox(
-                                height: 290,
+                                height:
+                                    MediaQuery.textScalerOf(context).scale(320),
                                 child: PageView.builder(
                                   controller: _pageController,
                                   onPageChanged: (index) {
@@ -237,52 +239,56 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                   itemCount: _slides.length,
                                   itemBuilder: (context, index) {
                                     final slide = _slides[index];
-                                    return Column(
-                                      children: [
-                                        ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          child: Image.asset(
-                                            slide['image']!,
-                                            height: 150,
-                                            width: double.infinity,
-                                            fit: BoxFit.cover,
+                                    return SingleChildScrollView(
+                                      child: Column(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            child: Image.asset(
+                                              slide['image']!,
+                                              height: 150,
+                                              width: double.infinity,
+                                              fit: BoxFit.cover,
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Icon(_iconFor(slide['icon']),
-                                                color: AppColors.primary,
-                                                size: 20),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              slide['title']!,
-                                              style: theme.textTheme.titleMedium
-                                                  ?.copyWith(
-                                                fontWeight: FontWeight.w700,
+                                          const SizedBox(height: 16),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(_iconFor(slide['icon']),
+                                                  color: AppColors.primary,
+                                                  size: 20),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  slide['title']!,
+                                                  style: theme
+                                                      .textTheme.titleMedium
+                                                      ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 12),
-                                          child: Text(
-                                            slide['body']!,
-                                            style: theme.textTheme.bodyMedium
-                                                ?.copyWith(
-                                              height: 1.5,
-                                              fontSize: 13,
-                                              color: secondaryText,
-                                            ),
-                                            textAlign: TextAlign.center,
+                                            ],
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(height: 10),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 12),
+                                            child: Text(
+                                              slide['body']!,
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                height: 1.5,
+                                                color: secondaryText,
+                                              ),
+                                              textAlign: TextAlign.center,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     );
                                   },
                                 ),
@@ -346,10 +352,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                'تخطي والتصفح كزائر للطوارئ',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: secondaryText,
+                              Flexible(
+                                child: Text(
+                                  'تخطي والتصفح كزائر للطوارئ',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: secondaryText,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 4),
@@ -371,11 +379,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             const Icon(Icons.verified_rounded,
                                 size: 16, color: AppColors.success),
                             const SizedBox(width: 6),
-                            Text(
-                              'بإشراف بنك الدم الإقليمي بمحافظة أسوان',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: secondaryText,
-                                fontSize: 11,
+                            Flexible(
+                              child: Text(
+                                'بإشراف بنك الدم الإقليمي بمحافظة أسوان',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: secondaryText,
+                                ),
                               ),
                             ),
                           ],
