@@ -1,130 +1,164 @@
 import 'package:flutter/foundation.dart';
+import '../core/state/view_state.dart';
 import '../data/repositories/notification_repository.dart';
-import '../data/repositories/user_repository.dart';
 import '../models/notification_model.dart';
-import 'load_status.enum.dart';
 
+/// Loads and mutates notifications for the active user.
 class NotificationsProvider extends ChangeNotifier {
-  final NotificationRepository _notifRepo = NotificationRepository();
-  final UserRepository _userRepo = UserRepository();
+  final NotificationRepository _repository;
 
-  LoadStatus _status = LoadStatus.loading;
-  LoadStatus get status => _status;
-
+  String _activeUserId = '';
+  List<NotificationModel> _notifications = const [];
+  ViewStatus _status = ViewStatus.loading;
   String? _errorMessage;
+
+  NotificationsProvider(this._repository);
+
+  List<NotificationModel> get notifications =>
+      List.unmodifiable(_notifications);
+  int get unreadCount => _notifications.where((n) => !n.isRead).length;
+  ViewStatus get status => _status;
   String? get errorMessage => _errorMessage;
+  bool get isLoading => _status == ViewStatus.loading;
+  bool get hasError => _status == ViewStatus.error;
+  bool get isEmpty => _status == ViewStatus.empty;
 
-  List<NotificationModel> _notifications = [];
-  List<NotificationModel> get notifications => _notifications;
-
-  NotificationsProvider() {
-    loadNotifications();
+  Future<void> loadForUser(String userId) async {
+    _activeUserId = userId;
+    await reload();
   }
 
-  Future<void> loadNotifications() async {
-    _status = LoadStatus.loading;
+  Future<void> reload() async {
+    if (_activeUserId.isEmpty) {
+      _notifications = const [];
+      _status = ViewStatus.empty;
+      _errorMessage = null;
+      notifyListeners();
+      return;
+    }
+
+    _status = ViewStatus.loading;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      _notifications = await _notifRepo.getNotifications();
-      _status = _notifications.isEmpty ? LoadStatus.empty : LoadStatus.data;
+      _notifications = await _repository.getNotificationsForUser(_activeUserId);
+      _status = _notifications.isEmpty ? ViewStatus.empty : ViewStatus.data;
+    } catch (_) {
+      _errorMessage = 'تعذر تحميل الإشعارات، يرجى المحاولة مرة أخرى';
+      _status = ViewStatus.error;
+    }
+    notifyListeners();
+  }
+
+  Future<void> markAsRead(String id) async {
+    try {
+      await _repository.markAsRead(id);
+      _notifications = _notifications
+          .map((n) => n.id == id ? n.copyWith(isRead: true) : n)
+          .toList();
       notifyListeners();
-    } catch (e) {
-      _status = LoadStatus.error;
-      _errorMessage = 'فشل تحميل الإشعارات: $e';
+    } catch (_) {
+      _errorMessage = 'تعذر تحديث حالة الإشعار';
       notifyListeners();
     }
   }
 
-  List<NotificationModel> notificationsForCurrentUser(String userId) {
-    return _notifications.where((n) => n.userId == userId || n.userId.isEmpty).toList();
-  }
-
-  Map<String, int> countsPerFilter(String userId) {
-    final userNotifs = notificationsForCurrentUser(userId);
-    int all = userNotifs.length;
-    int urgent = userNotifs.where((n) => n.type == 'criticalRequest').length;
-    int medical = userNotifs.where((n) => n.type == 'medicalUpdate').length;
-    int certificates = userNotifs.where((n) => n.type == 'thanks').length;
-
-    return {
-      'all': all,
-      'urgent': urgent,
-      'medical': medical,
-      'certificates': certificates,
-    };
-  }
-
-  Future<void> markRead(String id, bool isRead) async {
+  Future<void> markAllAsRead() async {
+    if (_activeUserId.isEmpty) return;
     try {
-      await _notifRepo.markRead(id, isRead);
-      final index = _notifications.indexWhere((n) => n.id == id);
-      if (index != -1) {
-        _notifications[index] = _notifications[index].copyWith(isRead: isRead);
+      await _repository.markAllAsRead(_activeUserId);
+      _notifications =
+          _notifications.map((n) => n.copyWith(isRead: true)).toList();
+      notifyListeners();
+    } catch (_) {
+      _errorMessage = 'تعذر تحديث جميع الإشعارات';
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteNotification(String id) async {
+    try {
+      await _repository.deleteNotification(id);
+      _notifications = _notifications.where((n) => n.id != id).toList();
+      _status = _notifications.isEmpty ? ViewStatus.empty : ViewStatus.data;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _errorMessage = 'تعذر حذف الإشعار';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> sendCustomNotification({
+    required String userId,
+    required String type,
+    required String title,
+    required String body,
+    String? relatedRequestId,
+    String? hospitalName,
+    String? distanceText,
+  }) async {
+    try {
+      final now = DateTime.now();
+      final notification = NotificationModel(
+        id: 'notif_${now.microsecondsSinceEpoch}_$userId',
+        userId: userId,
+        type: type,
+        title: title,
+        body: body,
+        isRead: false,
+        relatedRequestId: relatedRequestId,
+        hospitalName: hospitalName,
+        distanceText: distanceText,
+        createdAt: now,
+      );
+      await _repository.createNotification(notification);
+      if (_activeUserId == userId) {
+        await reload();
       }
+      return true;
+    } catch (_) {
+      _errorMessage = 'تعذر إرسال الإشعار';
       notifyListeners();
-    } catch (e) {
-      _errorMessage = 'فشل تحديث الإشعار: $e';
-      notifyListeners();
+      return false;
     }
   }
 
-  Future<void> markAllRead(String userId) async {
-    try {
-      final userNotifs = notificationsForCurrentUser(userId);
-      for (var n in userNotifs) {
-        if (!n.isRead) {
-          await _notifRepo.markRead(n.id, true);
-          final index = _notifications.indexWhere((item) => item.id == n.id);
-          if (index != -1) {
-            _notifications[index] = _notifications[index].copyWith(isRead: true);
-          }
-        }
-      }
-      notifyListeners();
-    } catch (e) {
-      _errorMessage = 'فشل تحديد الكل مقروء: $e';
+  Future<bool> sendDirectDonationRequest({
+    required String targetDonorId,
+    required String bloodType,
+    required String requesterName,
+    String? requesterPhone,
+    String? hospitalName,
+    String? distanceText,
+    String? relatedRequestId,
+    String? note,
+  }) async {
+    final locationPart =
+        hospitalName != null && hospitalName.isNotEmpty ? ' في $hospitalName' : '';
+    final phonePart =
+        requesterPhone != null && requesterPhone.isNotEmpty
+            ? '\nرقم التواصل: $requesterPhone'
+            : '';
+    final notePart =
+        note != null && note.trim().isNotEmpty ? '\nملاحظة: ${note.trim()}' : '';
+
+    final ok = await sendCustomNotification(
+      userId: targetDonorId,
+      type: 'criticalRequest',
+      title: 'طلب تبرع مباشر لفصيلة ($bloodType)',
+      body:
+          'تلقيت طلباً مباشراً للتبرع بالدم من $requesterName$locationPart.$phonePart$notePart',
+      relatedRequestId: relatedRequestId,
+      hospitalName: hospitalName,
+      distanceText: distanceText,
+    );
+    if (!ok) {
+      _errorMessage = 'تعذر إرسال طلب التبرع للمتبرع';
       notifyListeners();
     }
-  }
-
-  Future<void> delete(String id) async {
-    try {
-      await _notifRepo.deleteNotification(id);
-      _notifications.removeWhere((n) => n.id == id);
-      _status = _notifications.isEmpty ? LoadStatus.empty : LoadStatus.data;
-      notifyListeners();
-    } catch (e) {
-      _errorMessage = 'فشل حذف الإشعار: $e';
-      notifyListeners();
-    }
-  }
-
-  Future<void> createBroadcast(String title, String body) async {
-    try {
-      final allUsers = await _userRepo.getAllUsers();
-      for (var user in allUsers) {
-        final notif = NotificationModel(
-          id: 'broadcast_${DateTime.now().millisecondsSinceEpoch}_${user.id}',
-          userId: user.id,
-          title: title,
-          body: body,
-          timestamp: 'الآن',
-          type: 'general',
-        );
-        await _notifRepo.saveNotification(notif);
-        _notifications.add(notif);
-      }
-      _status = LoadStatus.data;
-      notifyListeners();
-    } catch (e) {
-      _errorMessage = 'فشل بث الإشعار: $e';
-      notifyListeners();
-    }
-  }
-
-  Future<void> reload() async {
-    await loadNotifications();
+    return ok;
   }
 }

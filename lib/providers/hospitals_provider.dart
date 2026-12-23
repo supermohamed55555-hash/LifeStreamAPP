@@ -1,49 +1,44 @@
 import 'package:flutter/foundation.dart';
+import '../core/state/view_state.dart';
 import '../data/repositories/hospital_repository.dart';
 import '../models/hospital_model.dart';
-import 'load_status.enum.dart';
 
+/// Loads and manages Aswan hospitals and blood bank stock data.
 class HospitalsProvider extends ChangeNotifier {
-  final HospitalRepository _repo = HospitalRepository();
+  final HospitalRepository _repository;
 
-  LoadStatus _status = LoadStatus.loading;
-  LoadStatus get status => _status;
-
+  List<HospitalModel> _hospitals = const [];
+  ViewStatus _status = ViewStatus.loading;
   String? _errorMessage;
+
+  HospitalsProvider(this._repository);
+
+  List<HospitalModel> get hospitals => List.unmodifiable(_hospitals);
+  ViewStatus get status => _status;
   String? get errorMessage => _errorMessage;
+  bool get isLoading => _status == ViewStatus.loading;
+  bool get hasError => _status == ViewStatus.error;
+  bool get isEmpty => _status == ViewStatus.empty;
 
-  List<HospitalModel> _hospitals = [];
-  List<HospitalModel> get hospitals => _hospitals;
-
-  HospitalsProvider() {
-    loadHospitals();
-  }
-
-  Future<void> loadHospitals() async {
-    _status = LoadStatus.loading;
+  Future<void> reload() async {
+    _status = ViewStatus.loading;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      _hospitals = await _repo.getHospitals();
-      _status = _hospitals.isEmpty ? LoadStatus.empty : LoadStatus.data;
-      notifyListeners();
-    } catch (e) {
-      _status = LoadStatus.error;
-      _errorMessage = 'فشل تحميل المستشفيات: $e';
-      notifyListeners();
+      _hospitals = await _repository.getAllHospitals();
+      _status = _hospitals.isEmpty ? ViewStatus.empty : ViewStatus.data;
+    } catch (_) {
+      _errorMessage = 'تعذر تحميل بيانات المستشفيات وبنوك الدم';
+      _status = ViewStatus.error;
     }
+    notifyListeners();
   }
 
   HospitalModel? getById(String id) {
-    try {
-      return _hospitals.firstWhere((h) => h.id == id);
-    } catch (_) {
-      return null;
+    for (final hospital in _hospitals) {
+      if (hospital.id == id) return hospital;
     }
-  }
-
-  Future<void> reload() async {
-    await loadHospitals();
+    return null;
   }
 }

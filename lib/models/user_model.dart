@@ -1,167 +1,204 @@
+/// Represents an authenticated or registered LifeStream user (donor or admin).
 class UserModel {
   final String id;
   final String name;
-  final String email;
   final String phone;
-  final String bloodType;
-  final String city;
-  final bool isDonor;
-  final bool isAvailable;
-  final String lastDonationDate;
-  final int donationCount;
-  final int totalPoints;
-  final String role; // 'donor', 'requester', 'admin'
-  final List<String> chronicDiseases;
-  final double weight;
-  final bool eligibleToDonate;
-
-  // New Hive persistence & auth fields
+  final String email;
   final String passwordHash;
   final String passwordSalt;
+  final String role; // 'donor' | 'admin'
+  final String bloodType;
+  final String city;
   final String area;
   final int age;
   final double weightKg;
+  final DateTime? lastDonationDate;
+  final bool isAvailable;
   final bool isVerified;
-  final String staffApprovalStatus; // 'none', 'pending', 'approved', 'rejected'
-  final String? staffTitle;
-  final String createdAt;
+  final String staffApprovalStatus; // 'none' | 'pending' | 'approved' | 'rejected'
+  final String staffTitle;
+  final String staffLicense;
+  final String staffHospital;
+  final String staffNotes;
+  final String staffDocument;
+  final double distanceKm;
+  final List<String> chronicDiseases;
+  final DateTime createdAt;
 
   const UserModel({
     required this.id,
     required this.name,
-    this.email = '',
     required this.phone,
-    required this.bloodType,
-    required this.city,
-    this.isDonor = true,
-    this.isAvailable = true,
-    this.lastDonationDate = '',
-    this.donationCount = 3,
-    this.totalPoints = 450,
-    this.role = 'donor',
-    this.chronicDiseases = const [],
-    this.weight = 72.0,
-    this.eligibleToDonate = true,
+    this.email = '',
     this.passwordHash = '',
     this.passwordSalt = '',
-    this.area = 'حي العقاد',
+    this.role = 'donor',
+    required this.bloodType,
+    required this.city,
+    this.area = '',
     this.age = 25,
-    this.weightKg = 72.0,
-    this.isVerified = true,
+    this.weightKg = 70.0,
+    this.lastDonationDate,
+    this.isAvailable = true,
+    this.isVerified = false,
     this.staffApprovalStatus = 'none',
-    this.staffTitle,
-    this.createdAt = '',
+    this.staffTitle = '',
+    this.staffLicense = '',
+    this.staffHospital = '',
+    this.staffNotes = '',
+    this.staffDocument = '',
+    this.distanceKm = 2.0,
+    this.chronicDiseases = const ['لا يوجد'],
+    required this.createdAt,
   });
 
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'name': name,
-      'email': email,
-      'phone': phone,
-      'bloodType': bloodType,
-      'city': city,
-      'isDonor': isDonor,
-      'isAvailable': isAvailable,
-      'lastDonationDate': lastDonationDate,
-      'donationCount': donationCount,
-      'totalPoints': totalPoints,
-      'role': role,
-      'chronicDiseases': chronicDiseases,
-      'weight': weight,
-      'eligibleToDonate': eligibleToDonate,
-      'passwordHash': passwordHash,
-      'passwordSalt': passwordSalt,
-      'area': area,
-      'age': age,
-      'weightKg': weightKg,
-      'isVerified': isVerified,
-      'staffApprovalStatus': staffApprovalStatus,
-      'staffTitle': staffTitle,
-      'createdAt': createdAt,
-    };
+  bool get isAdmin => role == 'admin';
+  bool get isDonor => role == 'donor';
+  bool get isVerifiedStaff => staffApprovalStatus == 'approved';
+  bool get isPendingStaff => staffApprovalStatus == 'pending';
+  bool get isRejectedStaff => staffApprovalStatus == 'rejected';
+  bool get hasStaffApplication => staffApprovalStatus != 'none';
+  double get weight => weightKg;
+
+  /// Eligibility rule: 18..60 years, >= 50kg, and >= 90 days since last donation.
+  bool get eligibleToDonate {
+    if (age < 18 || age > 60 || weightKg < 50) return false;
+    if (lastDonationDate == null) return true;
+    return DateTime.now().difference(lastDonationDate!).inDays >= 90;
   }
 
-  factory UserModel.fromMap(Map<String, dynamic> map) {
-    return UserModel(
-      id: map['id'] ?? '',
-      name: map['name'] ?? '',
-      email: map['email'] ?? '',
-      phone: map['phone'] ?? '',
-      bloodType: map['bloodType'] ?? 'O+',
-      city: map['city'] ?? 'أسوان',
-      isDonor: map['isDonor'] ?? true,
-      isAvailable: map['isAvailable'] ?? true,
-      lastDonationDate: map['lastDonationDate'] ?? '',
-      donationCount: map['donationCount'] ?? 0,
-      totalPoints: map['totalPoints'] ?? 0,
-      role: map['role'] ?? 'donor',
-      chronicDiseases: List<String>.from(map['chronicDiseases'] ?? []),
-      weight: (map['weight'] ?? 72.0).toDouble(),
-      eligibleToDonate: map['eligibleToDonate'] ?? true,
-      passwordHash: map['passwordHash'] ?? '',
-      passwordSalt: map['passwordSalt'] ?? '',
-      area: map['area'] ?? 'حي العقاد',
-      age: map['age'] ?? 25,
-      weightKg: (map['weightKg'] ?? 72.0).toDouble(),
-      isVerified: map['isVerified'] ?? true,
-      staffApprovalStatus: map['staffApprovalStatus'] ?? 'none',
-      staffTitle: map['staffTitle'],
-      createdAt: map['createdAt'] ?? '',
-    );
+  /// Privacy-preserving abbreviated name (e.g. "أحمد مصطفى التوني" -> "أ. م.").
+  String get abbreviatedName {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'متبرع';
+    final parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length == 1) return parts.first;
+    final first = parts[0].isNotEmpty ? parts[0][0] : '';
+    final second = parts[1].isNotEmpty ? parts[1][0] : '';
+    return '$first. $second.';
   }
 
   UserModel copyWith({
     String? id,
     String? name,
-    String? email,
     String? phone,
-    String? bloodType,
-    String? city,
-    bool? isDonor,
-    bool? isAvailable,
-    String? lastDonationDate,
-    int? donationCount,
-    int? totalPoints,
-    String? role,
-    List<String>? chronicDiseases,
-    double? weight,
-    bool? eligibleToDonate,
+    String? email,
     String? passwordHash,
     String? passwordSalt,
+    String? role,
+    String? bloodType,
+    String? city,
     String? area,
     int? age,
     double? weightKg,
+    DateTime? lastDonationDate,
+    bool clearLastDonationDate = false,
+    bool? isAvailable,
     bool? isVerified,
     String? staffApprovalStatus,
     String? staffTitle,
-    String? createdAt,
+    String? staffLicense,
+    String? staffHospital,
+    String? staffNotes,
+    String? staffDocument,
+    double? distanceKm,
+    List<String>? chronicDiseases,
+    DateTime? createdAt,
   }) {
     return UserModel(
       id: id ?? this.id,
       name: name ?? this.name,
-      email: email ?? this.email,
       phone: phone ?? this.phone,
-      bloodType: bloodType ?? this.bloodType,
-      city: city ?? this.city,
-      isDonor: isDonor ?? this.isDonor,
-      isAvailable: isAvailable ?? this.isAvailable,
-      lastDonationDate: lastDonationDate ?? this.lastDonationDate,
-      donationCount: donationCount ?? this.donationCount,
-      totalPoints: totalPoints ?? this.totalPoints,
-      role: role ?? this.role,
-      chronicDiseases: chronicDiseases ?? this.chronicDiseases,
-      weight: weight ?? this.weight,
-      eligibleToDonate: eligibleToDonate ?? this.eligibleToDonate,
+      email: email ?? this.email,
       passwordHash: passwordHash ?? this.passwordHash,
       passwordSalt: passwordSalt ?? this.passwordSalt,
+      role: role ?? this.role,
+      bloodType: bloodType ?? this.bloodType,
+      city: city ?? this.city,
       area: area ?? this.area,
       age: age ?? this.age,
       weightKg: weightKg ?? this.weightKg,
+      lastDonationDate: clearLastDonationDate
+          ? null
+          : (lastDonationDate ?? this.lastDonationDate),
+      isAvailable: isAvailable ?? this.isAvailable,
       isVerified: isVerified ?? this.isVerified,
       staffApprovalStatus: staffApprovalStatus ?? this.staffApprovalStatus,
       staffTitle: staffTitle ?? this.staffTitle,
+      staffLicense: staffLicense ?? this.staffLicense,
+      staffHospital: staffHospital ?? this.staffHospital,
+      staffNotes: staffNotes ?? this.staffNotes,
+      staffDocument: staffDocument ?? this.staffDocument,
+      distanceKm: distanceKm ?? this.distanceKm,
+      chronicDiseases: chronicDiseases ?? this.chronicDiseases,
       createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'phone': phone,
+      'email': email,
+      'passwordHash': passwordHash,
+      'passwordSalt': passwordSalt,
+      'role': role,
+      'bloodType': bloodType,
+      'city': city,
+      'area': area,
+      'age': age,
+      'weightKg': weightKg,
+      'lastDonationDate': lastDonationDate?.toIso8601String(),
+      'isAvailable': isAvailable,
+      'isVerified': isVerified,
+      'staffApprovalStatus': staffApprovalStatus,
+      'staffTitle': staffTitle,
+      'staffLicense': staffLicense,
+      'staffHospital': staffHospital,
+      'staffNotes': staffNotes,
+      'staffDocument': staffDocument,
+      'distanceKm': distanceKm,
+      'chronicDiseases': chronicDiseases,
+      'createdAt': createdAt.toIso8601String(),
+    };
+  }
+
+  factory UserModel.fromMap(Map<String, dynamic> map) {
+    final lastDateRaw = map['lastDonationDate'] as String?;
+    final createdAtRaw = map['createdAt'] as String?;
+    final diseasesRaw = map['chronicDiseases'] as List<dynamic>?;
+
+    return UserModel(
+      id: map['id'] as String? ?? '',
+      name: map['name'] as String? ?? '',
+      phone: map['phone'] as String? ?? '',
+      email: map['email'] as String? ?? '',
+      passwordHash: map['passwordHash'] as String? ?? '',
+      passwordSalt: map['passwordSalt'] as String? ?? '',
+      role: map['role'] as String? ?? 'donor',
+      bloodType: map['bloodType'] as String? ?? 'O+',
+      city: map['city'] as String? ?? 'مدينة أسوان',
+      area: map['area'] as String? ?? '',
+      age: (map['age'] as num?)?.toInt() ?? 25,
+      weightKg: (map['weightKg'] as num?)?.toDouble() ?? 70.0,
+      lastDonationDate:
+          lastDateRaw != null ? DateTime.tryParse(lastDateRaw) : null,
+      isAvailable: map['isAvailable'] as bool? ?? true,
+      isVerified: map['isVerified'] as bool? ?? false,
+      staffApprovalStatus: map['staffApprovalStatus'] as String? ?? 'none',
+      staffTitle: map['staffTitle'] as String? ?? '',
+      staffLicense: map['staffLicense'] as String? ?? '',
+      staffHospital: map['staffHospital'] as String? ?? '',
+      staffNotes: map['staffNotes'] as String? ?? '',
+      staffDocument: map['staffDocument'] as String? ?? '',
+      distanceKm: (map['distanceKm'] as num?)?.toDouble() ?? 2.0,
+      chronicDiseases: diseasesRaw != null
+          ? diseasesRaw.map((e) => e.toString()).toList()
+          : const ['لا يوجد'],
+      createdAt: createdAtRaw != null
+          ? (DateTime.tryParse(createdAtRaw) ?? DateTime.now())
+          : DateTime.now(),
     );
   }
 }

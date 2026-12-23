@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../core/state/view_state.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/load_status.enum.dart';
-import '../../widgets/error_view.dart';
+import '../../providers/notifications_provider.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -20,7 +20,6 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _fade;
   late final Animation<double> _scale;
   Timer? _timer;
-  String? _error;
 
   @override
   void initState() {
@@ -38,35 +37,35 @@ class _SplashScreenState extends State<SplashScreen>
     );
     _controller.forward();
 
-    _timer = Timer(const Duration(milliseconds: 2800), _goNext);
+    _timer = Timer(const Duration(milliseconds: 1800), _navigateNext);
   }
 
-  // بيستنى الجلسة تتحمل وبعدين يقرر يروح فين
-  Future<void> _goNext() async {
+  Future<void> _navigateNext() async {
     if (!mounted) return;
-    final auth = context.read<AuthProvider>();
 
-    while (auth.status == LoadStatus.loading) {
-      await Future.delayed(const Duration(milliseconds: 100));
-      if (!mounted) return;
-    }
+    final authProvider = context.read<AuthProvider?>();
+    final notificationsProvider = context.read<NotificationsProvider?>();
 
-    if (auth.status == LoadStatus.error) {
-      setState(() => _error = auth.errorMessage ?? 'حدث خطأ ما');
+    if (authProvider == null) {
+      context.go('/welcome');
       return;
     }
 
-    if (auth.isLoggedIn) {
-      context.go('/home');
-    } else {
-      context.go('/welcome');
+    if (authProvider.status == ViewStatus.loading) {
+      await authProvider.restoreSession();
     }
-  }
+    if (!mounted) return;
 
-  Future<void> _retry() async {
-    setState(() => _error = null);
-    await context.read<AuthProvider>().reload();
-    await _goNext();
+    if (authProvider.isLoggedIn) {
+      final user = authProvider.currentUser!;
+      await notificationsProvider?.loadForUser(user.id);
+      if (!mounted) return;
+      context.go(authProvider.isAdmin ? '/admin' : '/home');
+    } else if (!authProvider.onboardingSeen) {
+      context.go('/welcome');
+    } else {
+      context.go('/login-register?tab=login');
+    }
   }
 
   @override
@@ -79,15 +78,11 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
-    if (_error != null) {
-      return Scaffold(
-        body: ErrorView(message: _error!, onRetry: _retry),
-      );
-    }
+    final primary = theme.colorScheme.primary;
+    final onPrimary = theme.colorScheme.onPrimary;
 
     return Scaffold(
-      backgroundColor: AppColors.primary,
+      backgroundColor: primary,
       body: Center(
         child: FadeTransition(
           opacity: _fade,
@@ -97,39 +92,51 @@ class _SplashScreenState extends State<SplashScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 96,
-                  height: 96,
+                  width: 108,
+                  height: 108,
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.onPrimary,
-                    borderRadius: BorderRadius.circular(26),
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(28),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withAlpha(35),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Image.asset('assets/images/app_icon.png'),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.asset(
+                      'assets/images/logo_mark.jpg',
+                      fit: BoxFit.contain,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  AppConstants.appName,
+                  AppConstants.appNameArabic,
                   style: theme.textTheme.headlineMedium?.copyWith(
-                    color: AppColors.onPrimary,
+                    color: onPrimary,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  AppConstants.appNameArabic,
+                  '${AppConstants.appName} • ${AppConstants.tagline}',
+                  textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.onPrimary.withAlpha(220),
+                    color: onPrimary.withAlpha(225),
                   ),
                 ),
                 const SizedBox(height: 36),
-                const SizedBox(
+                SizedBox(
                   width: 24,
                   height: 24,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.5,
-                    color: AppColors.onPrimary,
+                    color: onPrimary,
                   ),
                 ),
               ],

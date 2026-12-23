@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 
+/// Reusable empty state widget with optional action button.
 class EmptyView extends StatelessWidget {
-  final String message;
   final IconData icon;
-  final VoidCallback? onAction;
+  final String title;
+  final String? subtitle;
   final String? actionLabel;
+  final VoidCallback? onAction;
 
   const EmptyView({
     super.key,
-    required this.message,
     this.icon = Icons.inbox_outlined,
-    this.onAction,
+    required this.title,
+    this.subtitle,
     this.actionLabel,
+    this.onAction,
   });
 
   @override
@@ -19,28 +22,41 @@ class EmptyView extends StatelessWidget {
     final theme = Theme.of(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.all(24),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 64,
-              color: theme.colorScheme.outline,
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.primaryContainer.withAlpha(110),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: 40,
+                color: theme.colorScheme.primary,
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Text(
-              message,
+              title,
               style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
               textAlign: TextAlign.center,
             ),
-            if (onAction != null && actionLabel != null) ...[
-              const SizedBox(height: 20),
-              ElevatedButton(
+            if (subtitle != null && subtitle!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle!,
+                style: theme.textTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+            ],
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton(
                 onPressed: onAction,
                 child: Text(actionLabel!),
               ),

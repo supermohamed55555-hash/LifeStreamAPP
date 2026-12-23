@@ -1,66 +1,96 @@
 import 'package:flutter/foundation.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import '../data/local/hive_init.dart';
+import '../core/state/view_state.dart';
+import '../data/repositories/auth_repository.dart';
+import '../data/repositories/local_auth_repository.dart';
+import '../data/repositories/settings_repository.dart';
 import '../data/repositories/user_repository.dart';
 import '../models/user_model.dart';
-import 'load_status.enum.dart';
 
+/// Manages user authentication, persisted session, onboarding flag, and profile updates.
 class AuthProvider extends ChangeNotifier {
-  final UserRepository _userRepo = UserRepository();
-
-  LoadStatus _status = LoadStatus.loading;
-  LoadStatus get status => _status;
-
-  String? _errorMessage;
-  String? get errorMessage => _errorMessage;
+  final AuthRepository _authRepository;
+  final UserRepository _userRepository;
+  final SettingsRepository _settingsRepository;
 
   UserModel? _currentUser;
-  UserModel? get currentUser => _currentUser;
-
-  bool get isLoggedIn => _currentUser != null;
-  bool get isAdmin => _currentUser?.role == 'admin';
-  bool get isGuest => _currentUser == null;
-
   bool _onboardingSeen = false;
-  bool get onboardingSeen => _onboardingSeen;
+  bool _isSubmitting = false;
+  ViewStatus _status = ViewStatus.loading;
+  String? _errorMessage;
 
-  AuthProvider() {
-    restoreSession();
+  AuthProvider({
+    required AuthRepository authRepository,
+    required UserRepository userRepository,
+    required SettingsRepository settingsRepository,
+  })  : _authRepository = authRepository,
+        _userRepository = userRepository,
+        _settingsRepository = settingsRepository {
+    _onboardingSeen = _settingsRepository.isOnboardingSeen();
   }
 
+  UserModel? get currentUser => _currentUser;
+  bool get isLoggedIn => _currentUser != null;
+  bool get isGuest => _currentUser == null;
+  bool get isAdmin => _currentUser?.isAdmin ?? false;
+  bool get onboardingSeen => _onboardingSeen;
+  bool get isSubmitting => _isSubmitting;
+  ViewStatus get status => _status;
+  String? get errorMessage => _errorMessage;
+
+  Future<void> reload() => restoreSession();
+
   Future<void> restoreSession() async {
-    _status = LoadStatus.loading;
+    _status = ViewStatus.loading;
+    _errorMessage = null;
     notifyListeners();
 
     try {
-      final settingsBox = Hive.box(HiveInit.settingsBox);
-      _onboardingSeen = settingsBox.get('onboarding_seen', defaultValue: false);
+      _onboardingSeen = _settingsRepository.isOnboardingSeen();
+      _currentUser = await _authRepository.restoreSession();
+      _status = _currentUser == null ? ViewStatus.empty : ViewStatus.data;
+    } catch (_) {
+      _errorMessage = 'تعذر استرجاع جلسة الدخول المحفوظة';
+      _status = ViewStatus.error;
+    }
+    notifyListeners();
+  }
 
-      final currentUserId = settingsBox.get('current_user_id');
-      if (currentUserId != null) {
-        _currentUser = await _userRepo.getUserById(currentUserId);
-        // If saved session user no longer exists in DB, clear session
-        if (_currentUser == null) {
-          await settingsBox.delete('current_user_id');
-        }
-      } else {
-        _currentUser = null;
-      }
-
-      _status = LoadStatus.data;
-      notifyListeners();
-    } catch (e) {
-      _status = LoadStatus.error;
-      _errorMessage = 'فشل استعادة الجلسة: $e';
-      notifyListeners();
+  Future<void> markOnboardingSeen() async {
+    _onboardingSeen = true;
+    notifyListeners();
+    try {
+      await _settingsRepository.setOnboardingSeen(true);
+    } catch (_) {
+      // Non-blocking preference write.
     }
   }
 
-  Future<void> setOnboardingSeen(bool seen) async {
-    _onboardingSeen = seen;
-    final settingsBox = Hive.box(HiveInit.settingsBox);
-    await settingsBox.put('onboarding_seen', seen);
+  Future<bool> login({
+    required String phone,
+    required String password,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
     notifyListeners();
+
+    try {
+      _currentUser = await _authRepository.login(
+        phone: phone,
+        password: password,
+      );
+      _status = ViewStatus.data;
+      _isSubmitting = false;
+      notifyListeners();
+      return true;
+    } on AuthException catch (e) {
+      _errorMessage = e.message;
+    } catch (_) {
+      _errorMessage = 'حدث خطأ أثناء تسجيل الدخول، حاول مرة أخرى';
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
   }
 
   Future<bool> register({
@@ -69,13 +99,22 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     required String bloodType,
     required String city,
-    String area = 'حي العقاد',
-    int age = 25,
-    double weightKg = 70.0,
+    required String area,
+    required int age,
+    required double weightKg,
+    DateTime? lastDonationDate,
+    bool isStaffRequest = false,
+    String staffTitle = '',
+    String staffLicense = '',
+    String staffHospital = '',
+    String staffDocument = '',
   }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
     try {
-      _errorMessage = null;
-      final user = await _userRepo.register(
+      _currentUser = await _authRepository.register(
         name: name,
         phone: phone,
         password: password,
@@ -84,91 +123,92 @@ class AuthProvider extends ChangeNotifier {
         area: area,
         age: age,
         weightKg: weightKg,
+        lastDonationDate: lastDonationDate,
+        isStaffRequest: isStaffRequest,
+        staffTitle: staffTitle,
+        staffLicense: staffLicense,
+        staffHospital: staffHospital,
+        staffDocument: staffDocument,
       );
-
-      _currentUser = user;
-      if (user != null) {
-        final settingsBox = Hive.box(HiveInit.settingsBox);
-        await settingsBox.put('current_user_id', user.id);
-      }
-
-      _status = LoadStatus.data;
+      _status = ViewStatus.data;
+      _isSubmitting = false;
       notifyListeners();
       return true;
-    } catch (e) {
-      _errorMessage = e.toString();
-      notifyListeners();
-      return false;
+    } on AuthException catch (e) {
+      _errorMessage = e.message;
+    } catch (_) {
+      _errorMessage = 'تعذر إنشاء الحساب حالياً، يرجى المحاولة لاحقاً';
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  Future<UserModel?> findAccountByPhone(String phone) async {
+    _errorMessage = null;
+    try {
+      final user = await _authRepository.findUserByPhone(phone);
+      if (user == null) {
+        _errorMessage = 'رقم الهاتف غير مسجل في منظومة نبض الحياة';
+      }
+      return user;
+    } catch (_) {
+      _errorMessage = 'تعذر التحقق من رقم الهاتف حالياً، حاول مرة أخرى';
+      return null;
     }
   }
 
-  Future<bool> login(String phone, String password) async {
+  Future<bool> resetPassword({
+    required String phone,
+    required String newPassword,
+  }) async {
+    _errorMessage = null;
     try {
-      _errorMessage = null;
-      final user = await _userRepo.login(phone, password);
-      _currentUser = user;
-      if (user != null) {
-        final settingsBox = Hive.box(HiveInit.settingsBox);
-        await settingsBox.put('current_user_id', user.id);
-      }
-      _status = LoadStatus.data;
-      notifyListeners();
+      await _authRepository.resetPassword(
+        phone: phone,
+        newPassword: newPassword,
+      );
       return true;
-    } catch (e) {
-      _errorMessage = e.toString();
-      notifyListeners();
-      return false;
+    } on AuthException catch (e) {
+      _errorMessage = e.message;
+    } catch (_) {
+      _errorMessage = 'تعذر تحديث كلمة المرور، حاول مرة أخرى';
     }
+    return false;
   }
 
   Future<void> logout() async {
-    _currentUser = null;
-    final settingsBox = Hive.box(HiveInit.settingsBox);
-    await settingsBox.delete('current_user_id');
+    try {
+      await _authRepository.logout();
+      _currentUser = null;
+      _status = ViewStatus.empty;
+      _errorMessage = null;
+    } catch (_) {
+      _errorMessage = 'تعذر تسجيل الخروج، حاول مرة أخرى';
+    }
     notifyListeners();
   }
 
-  Future<void> updateProfile({
-    String? name,
-    String? phone,
-    String? bloodType,
-    String? city,
-    String? area,
-    int? age,
-    double? weightKg,
-  }) async {
-    if (_currentUser == null) return;
-    try {
-      _currentUser = _currentUser!.copyWith(
-        name: name ?? _currentUser!.name,
-        phone: phone ?? _currentUser!.phone,
-        bloodType: bloodType ?? _currentUser!.bloodType,
-        city: city ?? _currentUser!.city,
-        area: area ?? _currentUser!.area,
-        age: age ?? _currentUser!.age,
-        weightKg: weightKg ?? _currentUser!.weightKg,
-      );
-      await _userRepo.updateProfile(_currentUser!);
-      notifyListeners();
-    } catch (e) {
-      _errorMessage = e.toString();
-      notifyListeners();
-    }
+  Future<bool> toggleAvailability(bool isAvailable) async {
+    final user = _currentUser;
+    if (user == null) return false;
+    final updated = user.copyWith(isAvailable: isAvailable);
+    return updateProfile(updated);
   }
 
-  Future<void> setAvailability(bool isAvailable) async {
-    if (_currentUser == null) return;
+  Future<bool> updateProfile(UserModel updatedUser) async {
+    _errorMessage = null;
     try {
-      _currentUser = _currentUser!.copyWith(isAvailable: isAvailable);
-      await _userRepo.setAvailability(_currentUser!.id, isAvailable);
+      await _userRepository.updateUser(updatedUser);
+      _currentUser = updatedUser;
+      _status = ViewStatus.data;
       notifyListeners();
-    } catch (e) {
-      _errorMessage = e.toString();
+      return true;
+    } catch (_) {
+      _errorMessage = 'تعذر حفظ تعديلات البيانات الشخصية';
       notifyListeners();
+      return false;
     }
-  }
-
-  Future<void> reload() async {
-    await restoreSession();
   }
 }
