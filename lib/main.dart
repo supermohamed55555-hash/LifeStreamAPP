@@ -5,9 +5,18 @@ import 'core/theme.dart';
 import 'core/theme_provider.dart';
 import 'core/router.dart';
 import 'services/mock_data_service.dart';
+import 'data/local/hive_init.dart';
+import 'providers/auth_provider.dart';
+import 'providers/hospitals_provider.dart';
+import 'providers/requests_provider.dart';
+import 'providers/donors_provider.dart';
+import 'providers/donations_provider.dart';
+import 'providers/notifications_provider.dart';
+import 'providers/staff_provider.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await HiveInit.init();
   runApp(const LifeStreamApp());
 }
 
@@ -20,6 +29,13 @@ class LifeStreamApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => MockDataService()),
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => HospitalsProvider()),
+        ChangeNotifierProvider(create: (_) => RequestsProvider()),
+        ChangeNotifierProvider(create: (_) => DonorsProvider()),
+        ChangeNotifierProvider(create: (_) => DonationsProvider()),
+        ChangeNotifierProvider(create: (_) => NotificationsProvider()),
+        ChangeNotifierProvider(create: (_) => StaffProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {
