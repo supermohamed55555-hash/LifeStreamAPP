@@ -180,9 +180,6 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     final authProvider = context.watch<AuthProvider>();
 
     final request = requestsProvider.requestById(widget.requestId);
-    final isUnavailable = request == null ||
-        request.status == 'closed' ||
-        request.status == 'rejected';
 
     final confirmedCount = request == null
         ? 0
@@ -244,7 +241,6 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
         requestsProvider,
         donationsProvider,
         request,
-        isUnavailable,
         confirmedCount,
         existingDonation,
       ),
@@ -258,7 +254,6 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     RequestsProvider requestsProvider,
     DonationsProvider donationsProvider,
     BloodRequestModel? request,
-    bool isUnavailable,
     int confirmedCount,
     DonationModel? existingDonation,
   ) {
@@ -292,7 +287,9 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
       );
     }
 
-    if (isUnavailable) {
+    if (request == null ||
+        request.status == 'closed' ||
+        request.status == 'rejected') {
       final isClosed = request != null && request.status == 'closed';
       final isRejected = request != null && request.status == 'rejected';
       final message = isClosed
