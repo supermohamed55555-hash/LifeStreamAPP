@@ -1,33 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../models/hospital_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/hospitals_provider.dart';
+import '../../providers/load_status.enum.dart';
+import '../../widgets/empty_view.dart';
+import '../../widgets/error_view.dart';
+import '../../widgets/loading_view.dart';
 
 enum _UrgencyOption {
   critical(
     label: 'حرج جداً (طوارئ وعناية مركزة)',
     subtitle: 'الاحتياج خلال أقل من 3 ساعات',
     shortLabel: 'حرج جداً',
+    modelValue: 'حرجة جداً (طوارئ وعناية مركزة)',
   ),
   urgent24h(
     label: 'عاجل خلال 24 ساعة',
     subtitle: 'حالات العمليات الطارئة ونقل الدم الدوري',
     shortLabel: 'عاجل (24 ساعة)',
+    modelValue: 'عاجل خلال 24 ساعة',
   ),
   scheduled(
     label: 'عملية مجدولة',
     subtitle: 'توفير رصيد مسبق قبل موعد الجراحة',
     shortLabel: 'عملية مجدولة',
+    modelValue: 'عملية مجدولة',
   );
 
   final String label;
   final String subtitle;
   final String shortLabel;
+  final String modelValue;
 
   const _UrgencyOption({
     required this.label,
     required this.subtitle,
     required this.shortLabel,
+    required this.modelValue,
   });
 }
 
@@ -44,7 +57,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   final _phoneController = TextEditingController();
   final _notesController = TextEditingController();
 
-  String? _selectedHospital;
+  HospitalModel? _selectedHospital;
   String _selectedBloodType = 'O-';
   int _unitsCount = 3;
   _UrgencyOption _selectedUrgency = _UrgencyOption.critical;
@@ -87,9 +100,9 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     setState(() => _unitsCount = next);
   }
 
-  Future<void> _openHospitalPicker() async {
+  Future<void> _openHospitalPicker(List<HospitalModel> hospitals) async {
     final searchController = TextEditingController();
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showModalBottomSheet<HospitalModel>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -100,8 +113,13 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
 
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final filteredHospitals = AppConstants.hospitalList
-                .where((h) => h.contains(query.trim()))
+            final trimmedQuery = query.trim();
+            final filteredHospitals = hospitals
+                .where(
+                  (h) =>
+                      h.name.contains(trimmedQuery) ||
+                      h.address.contains(trimmedQuery),
+                )
                 .toList();
 
             return Container(
@@ -197,7 +215,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                                 const SizedBox(height: 8),
                             itemBuilder: (context, index) {
                               final hospital = filteredHospitals[index];
-                              final isSelected = hospital == _selectedHospital;
+                              final isSelected =
+                                  hospital.id == _selectedHospital?.id;
                               return InkWell(
                                 borderRadius: BorderRadius.circular(14),
                                 onTap: () => Navigator.pop(context, hospital),
@@ -241,7 +260,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              hospital,
+                                              hospital.name,
                                               style: theme.textTheme.labelLarge
                                                   ?.copyWith(
                                                 fontWeight: FontWeight.w700,
@@ -252,7 +271,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
-                                              'بنك دم متاح 24 ساعة • تنسيق فوري',
+                                              '${hospital.address} • ${hospital.workingHours}',
                                               style: theme.textTheme.labelSmall
                                                   ?.copyWith(fontSize: 11),
                                             ),
@@ -354,7 +373,23 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  void _handleSubmitPreview() {
+  void _handleSubmitPreview(AuthProvider authProvider) {
+    if (authProvider.isGuest) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: const Text('يرجى تسجيل الدخول أولاً لنشر طلب استغاثة'),
+            action: SnackBarAction(
+              label: 'تسجيل الدخول',
+              onPressed: () => context.push('/login-register?tab=login'),
+            ),
+          ),
+        );
+      return;
+    }
+
     final isFormValid = _formKey.currentState?.validate() ?? false;
     final hasHospital = _selectedHospital != null;
     final hasConfirmed = _isMedicallyConfirmed;
@@ -438,16 +473,6 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'معاينة واجهة المستخدم فقط (بدون اتصال بقاعدة البيانات)',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
-                  ),
-                ),
                 const SizedBox(height: 16),
                 Container(
                   width: double.infinity,
@@ -463,7 +488,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                   ),
                   child: Column(
                     children: [
-                      _summaryRow(theme, 'المستشفى', _selectedHospital!),
+                      _summaryRow(theme, 'المستشفى', _selectedHospital!.name),
                       const Divider(height: 16),
                       _summaryRow(
                         theme,
@@ -545,6 +570,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final hospitalsProvider = context.watch<HospitalsProvider>();
+    final authProvider = context.watch<AuthProvider>();
 
     return Scaffold(
       appBar: PreferredSize(
@@ -643,35 +670,113 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           ),
         ),
       ),
-      body: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildVerifiedAlertBanner(theme, isDark),
+      body: _buildBody(theme, isDark, hospitalsProvider, authProvider),
+    );
+  }
+
+  Widget _buildBody(
+    ThemeData theme,
+    bool isDark,
+    HospitalsProvider hospitalsProvider,
+    AuthProvider authProvider,
+  ) {
+    if (hospitalsProvider.status == LoadStatus.loading) {
+      return const LoadingView(message: 'جاري تحميل مستشفيات محافظة أسوان...');
+    }
+
+    if (hospitalsProvider.status == LoadStatus.error) {
+      return ErrorView(
+        message: hospitalsProvider.errorMessage ?? 'فشل تحميل قائمة المستشفيات',
+        onRetry: hospitalsProvider.reload,
+      );
+    }
+
+    if (hospitalsProvider.status == LoadStatus.empty) {
+      return EmptyView(
+        message: 'لا توجد مستشفيات مسجلة حالياً في نطاق أسوان',
+        icon: Icons.local_hospital_outlined,
+        actionLabel: 'إعادة التحميل',
+        onAction: hospitalsProvider.reload,
+      );
+    }
+
+    final hospitals = hospitalsProvider.hospitals;
+
+    return Form(
+      key: _formKey,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (authProvider.isGuest) ...[
+              _buildGuestNoticeBanner(theme),
               const SizedBox(height: 14),
-              _buildHospitalCard(theme, isDark),
-              const SizedBox(height: 14),
-              _buildBloodTypeCard(theme, isDark),
-              const SizedBox(height: 14),
-              _buildUnitsStepperCard(theme, isDark),
-              const SizedBox(height: 14),
-              _buildUrgencyCard(theme, isDark),
-              const SizedBox(height: 14),
-              _buildContactCard(theme, isDark),
-              const SizedBox(height: 14),
-              _buildNotesCard(theme, isDark),
-              const SizedBox(height: 14),
-              _buildConfirmationCard(theme, isDark),
-              const SizedBox(height: 18),
-              _buildSubmitSection(theme, isDark),
-              const SizedBox(height: 16),
-              _buildConcurrentAlertCard(theme, isDark),
             ],
-          ),
+            _buildVerifiedAlertBanner(theme, isDark),
+            const SizedBox(height: 14),
+            _buildHospitalCard(theme, isDark, hospitals),
+            const SizedBox(height: 14),
+            _buildBloodTypeCard(theme, isDark),
+            const SizedBox(height: 14),
+            _buildUnitsStepperCard(theme, isDark),
+            const SizedBox(height: 14),
+            _buildUrgencyCard(theme, isDark),
+            const SizedBox(height: 14),
+            _buildContactCard(theme, isDark),
+            const SizedBox(height: 14),
+            _buildNotesCard(theme, isDark),
+            const SizedBox(height: 14),
+            _buildConfirmationCard(theme, isDark),
+            const SizedBox(height: 18),
+            _buildSubmitSection(theme, isDark, authProvider),
+            const SizedBox(height: 16),
+            _buildConcurrentAlertCard(theme, isDark),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildGuestNoticeBanner(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.colorScheme.outline.withAlpha(110)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.person_outline_rounded,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'أنت تتصفح في وضع الزائر',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'سجّل الدخول لنشر طلب الاستغاثة وربطه بحسابك ومتابعة اعتماده.',
+                  style: theme.textTheme.labelMedium,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () => context.push('/login-register?tab=login'),
+            child: const Text('دخول'),
+          ),
+        ],
       ),
     );
   }
@@ -716,7 +821,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'سيتم بث إشعار فوري لجميع المتبرعين المسجلين في نطاق المستشفى المحددة فور تأكيد الطلب.',
+                  'سيتم إرسال الطلب للمراجعة الطبية وبث إشعار فوري لجميع المتبرعين فور اعتماده.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontSize: 12.5,
                     height: 1.45,
@@ -793,7 +898,11 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildHospitalCard(ThemeData theme, bool isDark) {
+  Widget _buildHospitalCard(
+    ThemeData theme,
+    bool isDark,
+    List<HospitalModel> hospitals,
+  ) {
     final hasSelection = _selectedHospital != null;
 
     return _buildSectionCard(
@@ -810,7 +919,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           ),
           const SizedBox(height: 12),
           InkWell(
-            onTap: _openHospitalPicker,
+            onTap: () => _openHospitalPicker(hospitals),
             borderRadius: BorderRadius.circular(12),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -841,7 +950,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      _selectedHospital ?? 'اختر المستشفى في نطاق أسوان...',
+                      _selectedHospital?.name ??
+                          'اختر المستشفى في نطاق أسوان...',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -893,7 +1003,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
               Expanded(
                 child: Text(
                   hasSelection
-                      ? 'تم ربط الطلب تلقائياً ببنك دم $_selectedHospital'
+                      ? 'تم ربط الطلب تلقائياً ببنك دم ${_selectedHospital!.name}'
                       : 'يتم تحديد بنك الدم التابع تلقائياً للتنسيق الفوري',
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: 11.5,
@@ -1532,7 +1642,11 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildSubmitSection(ThemeData theme, bool isDark) {
+  Widget _buildSubmitSection(
+    ThemeData theme,
+    bool isDark,
+    AuthProvider authProvider,
+  ) {
     return Column(
       children: [
         Container(
@@ -1549,7 +1663,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
             ],
           ),
           child: ElevatedButton(
-            onPressed: _handleSubmitPreview,
+            onPressed: () => _handleSubmitPreview(authProvider),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
