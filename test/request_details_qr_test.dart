@@ -3,13 +3,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:lifestream/core/theme.dart';
 import 'package:lifestream/core/theme_provider.dart';
+import 'package:lifestream/data/local/hive_init.dart';
 import 'package:lifestream/features/requests/qr_screen.dart';
 import 'package:lifestream/features/requests/request_details_screen.dart';
-import 'package:lifestream/services/mock_data_service.dart';
+import 'package:lifestream/providers/auth_provider.dart';
+import 'package:lifestream/providers/donations_provider.dart';
+import 'package:lifestream/providers/requests_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+
+late AuthProvider _authProvider;
+late RequestsProvider _requestsProvider;
+late DonationsProvider _donationsProvider;
 
 Widget _buildTestHarness({
   required String initialLocation,
@@ -23,6 +31,14 @@ Widget _buildTestHarness({
         builder: (_, __) => const Scaffold(body: Center(child: Text('Home'))),
       ),
       GoRoute(
+        path: '/map',
+        builder: (_, __) => const Scaffold(body: Center(child: Text('Map'))),
+      ),
+      GoRoute(
+        path: '/login-register',
+        builder: (_, __) => const Scaffold(body: Center(child: Text('Login'))),
+      ),
+      GoRoute(
         path: '/request-details/:id',
         builder: (_, state) => RequestDetailsScreen(
           requestId: state.pathParameters['id'] ?? 'req_1',
@@ -31,7 +47,7 @@ Widget _buildTestHarness({
       GoRoute(
         path: '/qr/:id',
         builder: (_, state) => QrScreen(
-          requestId: state.pathParameters['id'] ?? 'req_1',
+          requestId: state.pathParameters['id'] ?? 'don_1',
         ),
       ),
     ],
@@ -40,7 +56,9 @@ Widget _buildTestHarness({
   return MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => ThemeProvider()),
-      ChangeNotifierProvider(create: (_) => MockDataService()),
+      ChangeNotifierProvider<AuthProvider>.value(value: _authProvider),
+      ChangeNotifierProvider<RequestsProvider>.value(value: _requestsProvider),
+      ChangeNotifierProvider<DonationsProvider>.value(value: _donationsProvider),
     ],
     child: MaterialApp.router(
       locale: const Locale('ar'),
@@ -59,8 +77,29 @@ Widget _buildTestHarness({
 }
 
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await HiveInit.init('./test_hive_cache_req_qr');
+    _authProvider = AuthProvider();
+    _requestsProvider = RequestsProvider();
+    _donationsProvider = DonationsProvider();
+
+    await Future.wait([
+      _authProvider.restoreSession(),
+      _requestsProvider.loadRequests(),
+      _donationsProvider.loadDonations(),
+    ]);
+    await _authProvider.login('01012345678', '12345678');
+  });
+
+  tearDownAll(() async {
+    try {
+      await Hive.deleteFromDisk();
+    } catch (_) {}
+  });
+
   testWidgets(
-      'RequestDetailsScreen renders mock data, timer ticks, and navigates to QrScreen',
+      'RequestDetailsScreen displays real Hive request data and prevents duplicate response',
       (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -68,31 +107,46 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-        _buildTestHarness(initialLocation: '/request-details/req_2'));
+      _buildTestHarness(initialLocation: '/request-details/req_1'),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('تفاصيل حالة الاستغاثة'), findsOneWidget);
-    expect(find.text('مستشفى أسوان التخصصي (الصداقة)'), findsOneWidget);
-    expect(find.text('A+'), findsOneWidget);
+    expect(find.text('مستشفى أسوان الجامعي'), findsWidgets);
+    expect(find.text('O-'), findsOneWidget);
     expect(find.textContaining('تم جمع: 1 من 3'), findsOneWidget);
-    expect(find.textContaining('42:00'), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.textContaining('41:58'), findsOneWidget);
+    // Seeded user user_donor_1 already has don_1 for req_1
+    expect(find.text('عرض تصريح التبرع (QR)'), findsOneWidget);
 
-    await tester.tap(find.text('اتصال بمسؤول الحالة'));
-    await tester.pump();
-    expect(find.textContaining('د. محمد كامل'), findsWidgets);
-
-    await tester.tap(find.text('أنا جاهز للتبرع الآن (قبول النداء)'));
+    await tester.tap(find.text('عرض تصريح التبرع (QR)'));
     await tester.pumpAndSettle();
 
     expect(find.text('تأكيد الاستجابة للتبرع'), findsOneWidget);
     expect(find.byType(QrImageView), findsOneWidget);
+    expect(find.text('ASW-DONOR-8942'), findsOneWidget);
+  });
+
+  testWidgets('RequestDetailsScreen shows unavailable state for missing id',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      _buildTestHarness(initialLocation: '/request-details/does_not_exist'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('حالة الاستغاثة غير موجودة أو غير متاحة'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
-      'QrScreen copies verification code and shows cancel confirmation dialog',
+      'QrScreen copies real verification code and shows cancel confirmation dialog',
       (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -113,7 +167,7 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null);
     });
 
-    await tester.pumpWidget(_buildTestHarness(initialLocation: '/qr/req_1'));
+    await tester.pumpWidget(_buildTestHarness(initialLocation: '/qr/don_1'));
     await tester.pumpAndSettle();
 
     expect(find.text('ASW-DONOR-8942'), findsOneWidget);
@@ -135,6 +189,23 @@ void main() {
     expect(find.text('تأكيد إلغاء الاستجابة'), findsOneWidget);
   });
 
+  testWidgets('QrScreen shows empty state when donation record does not exist',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester
+        .pumpWidget(_buildTestHarness(initialLocation: '/qr/unknown_donation'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('لم يتم العثور على سجل الاستجابة المطلوب'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Both screens render cleanly in Dark Mode without overflow',
       (tester) async {
     tester.view.physicalSize = const Size(360, 800);
@@ -149,9 +220,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('مستشفى أسوان الجامعي'), findsOneWidget);
+    expect(find.text('مستشفى أسوان الجامعي'), findsWidgets);
 
-    await tester.tap(find.text('أنا جاهز للتبرع الآن (قبول النداء)'));
+    await tester.tap(find.text('عرض تصريح التبرع (QR)'));
     await tester.pumpAndSettle();
     expect(find.byType(QrImageView), findsOneWidget);
   });
