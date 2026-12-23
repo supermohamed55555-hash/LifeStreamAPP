@@ -58,8 +58,6 @@ class _SplashScreenState extends State<SplashScreen>
 
     if (auth.isLoggedIn) {
       context.go('/home');
-    } else if (auth.onboardingSeen) {
-      context.go('/login-register?tab=login');
     } else {
       context.go('/welcome');
     }
@@ -105,10 +103,9 @@ class _SplashScreenState extends State<SplashScreen>
                     color: AppColors.onPrimary,
                     borderRadius: BorderRadius.circular(26),
                   ),
-                  child: const Icon(
-                    Icons.monitor_heart_rounded,
-                    color: AppColors.primary,
-                    size: 56,
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Image.asset('assets/images/app_icon.png'),
                   ),
                 ),
                 const SizedBox(height: 20),

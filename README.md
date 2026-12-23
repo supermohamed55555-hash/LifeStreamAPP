@@ -45,36 +45,72 @@ The mobile application is designed as a companion to the existing LifeStream web
 
 ## Key Features
 
-- User Registration and Authentication
-- Blood Donation Requests Management
-- Blood Type Selection
-- Verified Hospital Records
-- Interactive Map Integration
-- Request Status Management
-- Admin Dashboard
-- User and Hospital Management
-- System Statistics and Monitoring
-- Emergency Request Tracking
+- Splash screen with saved session check
+- First-launch onboarding and guest browsing
+- Registration and sign-in by phone number
+- Blood donation requests with admin approval
+- Donor search by blood type and area
+- Blood type compatibility guide
+- Donation response confirmation with QR code
+- Notifications
+- Hospital emergency map
+- Account and medical profile
+- Admin dashboard
+
+---
 
 ## Technologies Used
 
 ### Mobile Application
-- Flutter
-- Dart
+- Flutter and Dart
 
-### Existing Web System and Backend
-- PHP
-- MySQL
+### Libraries
+
+| Package | Purpose |
+|---|---|
+| provider | State management |
+| go_router | Navigation |
+| hive_flutter | Local data storage |
+| crypto | Password hashing |
+| flutter_map, latlong2 | Maps and coordinates |
+| qr_flutter | QR codes |
+| google_fonts | Typography |
+| audioplayers | Audio playback |
+| flutter_localizations | Localization |
+| cupertino_icons | Icons |
+| flutter_launcher_icons (dev) | App icon generation |
+
+### Architecture
+
+`Screen <-> Provider <-> Repository <-> Data Source`
+
+Screens never access storage directly.
+
+### Existing Web System
+- PHP and MySQL (separate from the mobile app's local storage)
 
 ### Development Tools
-- Visual Studio Code
-- Git & GitHub
+- Visual Studio Code, Git and GitHub
+
+---
+
+## Screenshots
+
+_Screenshots will be added from the final build._
+
+<!--
+| Splash | Welcome | Home |
+|---|---|---|
+| ![Splash](docs/screenshots/splash.png) | ![Welcome](docs/screenshots/welcome.png) | ![Home](docs/screenshots/home.png) |
+-->
+
+---
 
 ## System Security
 
 LifeStream considers security and data integrity essential parts of the system.
 
-The project requirements include:
+The overall LifeStream system requirements (web and mobile) include:
 
 - Secure password hashing.
 - Prepared database statements to reduce SQL injection risks.
@@ -122,20 +158,25 @@ Before running the project, make sure you have installed:
    flutter run
    ```
 
+Demo accounts for testing are listed in `docs/TEAM_DATA_GUIDE.md`.
+
 ## Project Structure
 
 The project is organized into feature-based folders to keep the code maintainable and easy to extend.
 
 ```text
 LifeStreamAPP/
-│
 ├── lib/
+│   ├── core/
 │   ├── features/
-│   │   └── admin/
-│   │
+│   ├── models/
+│   ├── providers/
+│   ├── repositories/
+│   ├── services/
+│   ├── widgets/
 │   └── main.dart
-│
 ├── assets/
+├── docs/
 ├── test/
 ├── pubspec.yaml
 └── README.md

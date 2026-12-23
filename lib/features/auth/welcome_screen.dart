@@ -164,10 +164,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                   ),
                                 ],
                               ),
-                              child: const Icon(
-                                Icons.monitor_heart_rounded,
-                                color: AppColors.onPrimary,
-                                size: 28,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child:
+                                    Image.asset('assets/images/app_icon.png'),
                               ),
                             ),
                             const SizedBox(width: 12),
