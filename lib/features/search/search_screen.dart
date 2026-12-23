@@ -1,43 +1,20 @@
-// lib/features/search/search_screen.dart
-//
-// شاشة "البحث عن متبرعين" — route: /search
-//
-// المعمارية: UI (Screen) <-> DonorsProvider <-> Repository <-> Hive
-// الشاشة مبتكلمش الـ Hive أو الـ Repository مباشرة، بس عن طريق الـ Providers.
-// مفيش ألوان ولا أحجام خط مكتوبة هنا: كله من الثيم (colorScheme / textTheme).
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-
+import '../../core/constants.dart';
+import '../../core/state/view_state.dart';
+import '../../models/blood_request_model.dart';
+import '../../models/hospital_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/donors_provider.dart';
-import '../../providers/load_status.enum.dart';
+import '../../providers/donors_search_provider.dart';
+import '../../providers/hospitals_provider.dart';
+import '../../providers/notifications_provider.dart';
+import '../../providers/requests_provider.dart';
 import '../../widgets/empty_view.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/loading_view.dart';
 
-const String _kCreateRequestRoute = '/create-request';
-const String _kNotificationsRoute = '/notifications';
-
-/// قيمة "بدون فلتر" اللي DonorsProvider.searchDonors بيتجاهلها.
-const String _kAll = 'الكل';
-const String _kDefaultCity = 'أسوان';
-
-/// الفصائل الثمانية (بيانات مرجعية ثابتة، مش بيانات متبرعين).
-const List<String> _kBloodTypes = [
-  'A+',
-  'A-',
-  'B+',
-  'B-',
-  'AB+',
-  'AB-',
-  'O+',
-  'O-',
-];
-
-/// يخلّي النص LTR جوه جملة RTL عشان "O-" ما تتعكسش وتبان "-O".
 String _ltr(String text) => '\u202A$text\u202C';
 
 String _foundTitle(int n) {
@@ -54,6 +31,17 @@ String _foundBody(int n) {
   return 'لقد وجدنا $n متبرعًا مطابقًا';
 }
 
+String _lastDonationLabel(DateTime? lastDonationDate) {
+  if (lastDonationDate == null) return 'لم يتبرع من قبل';
+  final days = DateTime.now().difference(lastDonationDate).inDays;
+  if (days < 30) return 'منذ $days يوم';
+  final months = (days / 30).floor();
+  if (months == 1) return 'منذ شهر';
+  if (months == 2) return 'منذ شهرين';
+  if (months <= 10) return 'منذ $months أشهر';
+  return 'منذ $months شهرًا';
+}
+
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
@@ -64,131 +52,300 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  // الاختيارات في الفلتر (لسه ما اتطبقتش لحد الضغط على "ابحث الآن").
-  String _draftCity = _kDefaultCity;
-  String _draftArea = _kAll;
+  static const String _allAreasLabel = 'كل المناطق';
+  static const List<String> _governorates = [
+    'أسوان',
+    'كوم أمبو',
+    'إدفو',
+    'دراو',
+    'نصر النوبة',
+  ];
+
+  static const Map<String, List<String>> _areasByGovernorate = {
+    'أسوان': [
+      'طريق السادات',
+      'منطقة أطلس',
+      'المحمودية',
+      'دراو',
+      'كوم أمبو',
+      'إدفو',
+      'نصر النوبة',
+    ],
+    'كوم أمبو': ['كوم أمبو'],
+    'إدفو': ['إدفو'],
+    'دراو': ['دراو'],
+    'نصر النوبة': ['نصر النوبة'],
+  };
+
+  String _governorate = 'أسوان';
   String _draftBloodType = 'O-';
+  String _draftArea = _allAreasLabel;
 
-  // الفلتر المطبّق فعلياً على النتائج.
-  String _appliedCity = _kDefaultCity;
-  String _appliedArea = _kAll;
+  String _appliedGovernorate = 'أسوان';
   String _appliedBloodType = 'O-';
+  String _appliedArea = _allAreasLabel;
 
-  // المتبرعين اللي اتبعتلهم طلب في الجلسة دي (يمنع الطلب المكرر).
-  final Set<String> _requestedDonorIds = <String>{};
+  final Set<String> _requestedDonorIds = {};
 
-  List<String> _citiesOf(List<UserModel> donors) {
-    final cities = <String>{
-      _kDefaultCity,
-      ...donors.map((d) => d.city).where((c) => c.isNotEmpty),
-    };
-    return cities.toList();
-  }
+  List<String> _areasFor(String governorate) =>
+      [_allAreasLabel, ...?_areasByGovernorate[governorate]];
 
-  List<String> _areasOf(List<UserModel> donors, String city) {
-    final areas = <String>{
-      ...donors
-          .where((d) => d.city == city)
-          .map((d) => d.area)
-          .where((a) => a.isNotEmpty),
-    };
-    return [_kAll, ...areas];
-  }
-
-  void _onSearch(String city, String area) {
-    setState(() {
-      _draftCity = city;
-      _draftArea = area;
-      _appliedCity = city;
-      _appliedArea = area;
-      _appliedBloodType = _draftBloodType;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _runSearch();
     });
   }
 
-  void _showSnack(ScaffoldMessengerState messenger, String message) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  Future<void> _runSearch() async {
+    final provider = context.read<DonorsSearchProvider?>();
+    if (provider == null) return;
+
+    setState(() {
+      _appliedGovernorate = _governorate;
+      _appliedBloodType = _draftBloodType;
+      _appliedArea = _draftArea;
+    });
+
+    await provider.search(
+      bloodType: _appliedBloodType,
+      city: _appliedGovernorate == 'أسوان' ? 'أسوان' : _appliedGovernorate,
+      area: _appliedArea,
+    );
+  }
+
+  void _onGovernorateChanged(String? value) {
+    if (value == null) return;
+    setState(() {
+      _governorate = value;
+      _draftArea = _allAreasLabel;
+    });
+  }
+
+  void _onAreaChanged(String? value) {
+    if (value == null) return;
+    setState(() => _draftArea = value);
+  }
+
+  void _onBloodTypeSelected(String bloodType) {
+    setState(() => _draftBloodType = bloodType);
+  }
+
+  void _openCreateRequest() {
+    final encoded = Uri.encodeComponent(_draftBloodType);
+    context.push('/create-request?bloodType=$encoded');
   }
 
   Future<void> _onRequestDonation(UserModel donor) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final donorsProvider = context.read<DonorsProvider>();
-    final me = context.read<AuthProvider>().currentUser;
+    final theme = Theme.of(context);
+    final authProvider = context.read<AuthProvider?>();
+    final notificationsProvider = context.read<NotificationsProvider?>();
+    final hospitalsProvider = context.read<HospitalsProvider?>();
+    final requestsProvider = context.read<RequestsProvider?>();
 
-    // المستخدم ممكن يكون زائر.
-    if (me == null) {
-      _showSnack(messenger, 'سجّل دخولك أولاً لتتمكن من طلب التبرع.');
+    if (authProvider == null || !authProvider.isLoggedIn) {
+      context.push('/login-register?tab=login');
       return;
     }
-    if (me.id == donor.id) {
-      _showSnack(messenger, 'لا يمكنك إرسال طلب تبرع لنفسك.');
+
+    if (authProvider.currentUser!.id == donor.id) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('لا يمكنك إرسال طلب تبرع إلى حسابك الشخصي'),
+          ),
+        );
       return;
     }
+
     if (_requestedDonorIds.contains(donor.id)) {
-      _showSnack(messenger, 'تم إرسال طلب لهذا المتبرع بالفعل.');
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('تم إرسال طلب تبرع لهذا المتبرع بالفعل في هذه الجلسة'),
+          ),
+        );
       return;
     }
+
+    final hospitals = hospitalsProvider?.hospitals ?? const <HospitalModel>[];
+    HospitalModel? selectedHospital =
+        hospitals.isNotEmpty ? hospitals.first : null;
+    final noteController = TextEditingController();
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('تأكيد طلب التبرع'),
-        content: Text(
-          'هل تريد إرسال طلب تبرع بفصيلة ${_ltr(donor.bloodType)} '
-              'إلى ${donorsProvider.getPrivacyName(donor.name)}؟',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            'إرسال طلب تبرع مباشر',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'سيتم توجيه المتبرع ${donor.abbreviatedName} (${_ltr(donor.bloodType)}) '
+                  'للمستشفى المحدد مع إمكانية القبول وإصدار تصريح QR مباشرة.',
+                  style: theme.textTheme.bodyMedium,
+                ),
+                if (hospitals.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'المستشفى / بنك الدم:',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<HospitalModel>(
+                    initialValue: selectedHospital,
+                    isExpanded: true,
+                    items: hospitals
+                        .map(
+                          (h) => DropdownMenuItem<HospitalModel>(
+                            value: h,
+                            child: Text(
+                              h.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => selectedHospital = val);
+                      }
+                    },
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: noteController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'ملاحظة للمتبرع (اختياري)',
+                    hintText: 'مثال: قسم الطوارئ - الدور الأول',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(120, 42),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('إرسال الطلب'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('تأكيد الطلب'),
-          ),
-        ],
       ),
     );
 
+    final noteText = noteController.text.trim();
+    noteController.dispose();
+
     if (confirmed != true || !mounted) return;
 
-    final ok = await donorsProvider.requestDonation(
-      donorId: donor.id,
-      requesterName: me.name,
-    );
-    if (!mounted) return;
+    final requester = authProvider.currentUser!;
+    final now = DateTime.now();
+    final hospital = selectedHospital;
+    final hospitalName = hospital?.name ?? 'مستشفى أسوان الجامعي';
+    final requestId = 'req_direct_${now.microsecondsSinceEpoch}';
 
-    if (ok) {
-      setState(() => _requestedDonorIds.add(donor.id));
-      _showSnack(messenger, 'تم إرسال طلب التبرع بنجاح.');
-    } else {
-      _showSnack(
-        messenger,
-        donorsProvider.errorMessage ?? 'تعذّر إرسال الطلب، حاول مرة أخرى.',
-      );
+    bool sent = false;
+    final directRequest = BloodRequestModel(
+      id: requestId,
+      hospitalId: hospital?.id ?? 'hosp_1',
+      hospitalName: hospitalName,
+      bloodType: donor.bloodType,
+      unitsRequired: 1,
+      urgency: 'urgent',
+      contactName: requester.name,
+      contactPhone: requester.phone,
+      notes: noteText.isNotEmpty
+          ? noteText
+          : 'طلب تبرع مباشر موجّه من ${requester.name}',
+      createdBy: requester.id,
+      status: 'active',
+      createdAt: now,
+      expiresAt: now.add(const Duration(hours: 6)),
+      locationAddress: hospital?.address ?? 'أسوان',
+      department: 'طلب تبرع مباشر',
+      doctorName: requester.name,
+      patientRoom: 'التنسيق المباشر مع المرافق',
+      distanceKm: hospital?.distanceKm ?? 2.4,
+    );
+
+    final createdRequest =
+        await requestsProvider?.createRequest(directRequest) ?? false;
+
+    sent = await notificationsProvider?.sendDirectDonationRequest(
+          targetDonorId: donor.id,
+          bloodType: donor.bloodType,
+          requesterName: requester.name,
+          requesterPhone: requester.phone,
+          hospitalName: hospitalName,
+          distanceText: hospital != null ? '${hospital.distanceKm} كم' : null,
+          relatedRequestId: createdRequest ? requestId : null,
+          note: noteText,
+        ) ??
+        false;
+
+    if (!mounted) return;
+    if (sent) {
+      setState(() {
+        _requestedDonorIds.add(donor.id);
+      });
     }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor:
+              sent ? theme.colorScheme.primary : theme.colorScheme.error,
+          content: Text(
+            sent
+                ? 'تم إرسال طلب التبرع إلى ${donor.abbreviatedName} في $hospitalName'
+                : 'تعذر إرسال طلب التبرع، حاول مرة أخرى',
+          ),
+        ),
+      );
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<DonorsProvider>();
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final searchProvider = context.watch<DonorsSearchProvider?>();
+    final notificationsProvider = context.watch<NotificationsProvider?>();
 
-    final cities = _citiesOf(provider.donors);
-    final city = cities.contains(_draftCity) ? _draftCity : cities.first;
-    final areas = _areasOf(provider.donors, city);
-    final area = areas.contains(_draftArea) ? _draftArea : _kAll;
-
-    final isData = provider.status == LoadStatus.data;
-    final visible = isData
-        ? provider.searchDonors(
-      bloodType: _appliedBloodType,
-      city: _appliedCity,
-      area: _appliedArea,
-    )
-        : <UserModel>[];
+    final results = searchProvider?.donors ?? const <UserModel>[];
+    final status = searchProvider?.status ?? ViewStatus.data;
+    final unreadCount = notificationsProvider?.unreadCount ?? 0;
 
     return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -196,39 +353,51 @@ class _SearchScreenState extends State<SearchScreen> {
             child: Column(
               children: [
                 _SearchHeader(
-                  onBellTap: () => context.push(_kNotificationsRoute),
+                  unreadCount: unreadCount,
+                  onBellTap: () => context.push('/notifications'),
                 ),
                 Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: provider.reload,
-                    child: ListView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      itemCount: visible.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == 0) {
-                          return _buildTopSection(
-                            provider: provider,
-                            visible: visible,
-                            cities: cities,
-                            city: city,
-                            areas: areas,
-                            area: area,
-                          );
-                        }
-                        final donor = visible[index - 1];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _DonorCard(
-                            donor: donor,
-                            displayName: provider.getPrivacyName(donor.name),
-                            alreadyRequested:
-                            _requestedDonorIds.contains(donor.id),
-                            onRequest: () => _onRequestDonation(donor),
-                          ),
-                        );
-                      },
-                    ),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    children: [
+                      _buildTopSection(theme, isDark, results, status),
+                      if (status == ViewStatus.loading)
+                        const LoadingView(
+                          message: 'جاري البحث عن المتبرعين...',
+                        )
+                      else if (status == ViewStatus.error)
+                        ErrorView(
+                          message: searchProvider?.errorMessage ??
+                              'تعذر البحث عن المتبرعين',
+                          onRetry: _runSearch,
+                        )
+                      else if (results.isEmpty)
+                        const EmptyView(
+                          icon: Icons.search_off_rounded,
+                          title: 'لا يوجد متبرعون مطابقون حالياً',
+                          subtitle:
+                              'جرّب تغيير الفصيلة أو المنطقة، أو انشر طلب استغاثة ليصل لأقرب المتطوعين.',
+                        )
+                      else
+                        ListView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: results.length,
+                          itemBuilder: (context, index) {
+                            final donor = results[index];
+                            final alreadyRequested =
+                                _requestedDonorIds.contains(donor.id);
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _DonorResultCard(
+                                donor: donor,
+                                alreadyRequested: alreadyRequested,
+                                onRequest: () => _onRequestDonation(donor),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
                   ),
                 ),
               ],
@@ -239,192 +408,176 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildTopSection({
-    required DonorsProvider provider,
-    required List<UserModel> visible,
-    required List<String> cities,
-    required String city,
-    required List<String> areas,
-    required String area,
-  }) {
-    final status = provider.status;
-
+  Widget _buildTopSection(
+    ThemeData theme,
+    bool isDark,
+    List<UserModel> results,
+    ViewStatus status,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 20),
-        _buildIntro(),
+        _buildIntro(theme),
         const SizedBox(height: 24),
-        _buildFilterCard(
-          cities: cities,
-          city: city,
-          areas: areas,
-          area: area,
-          canSearch: status != LoadStatus.loading,
-        ),
+        _buildFilterCard(theme, isDark),
         const SizedBox(height: 16),
-        if (status == LoadStatus.loading)
-          const SizedBox(
-            height: 240,
-            child: LoadingView(message: 'جاري تحميل المتبرعين...'),
-          )
-        else if (status == LoadStatus.error)
-          SizedBox(
-            height: 260,
-            child: ErrorView(
-              message: provider.errorMessage ?? 'حدث خطأ ما',
-              onRetry: () => provider.reload(),
-            ),
-          )
-        else ...[
-            if (visible.isNotEmpty) ...[
-              _buildResultBanner(visible.length),
-              const SizedBox(height: 12),
-            ],
-            _buildPrivacyCard(),
-            const SizedBox(height: 24),
-            _buildListHeader(),
-            const SizedBox(height: 12),
-            if (visible.isEmpty)
-              const SizedBox(
-                height: 240,
-                child: EmptyView(
-                  message: 'لا يوجد متبرعون مطابقون حالياً',
-                  icon: Icons.search_off_rounded,
-                ),
-              ),
-          ],
+        if (status == ViewStatus.data && results.isNotEmpty) ...[
+          _buildResultBanner(theme, isDark, results.length),
+          const SizedBox(height: 12),
+        ],
+        _buildPrivacyCard(theme, isDark),
+        const SizedBox(height: 24),
+        _buildListHeader(theme, isDark),
+        const SizedBox(height: 12),
       ],
     );
   }
 
-  Widget _buildIntro() {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
+  Widget _buildIntro(ThemeData theme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Icon(Icons.volunteer_activism, color: cs.primary, size: 20),
+            Icon(
+              Icons.volunteer_activism,
+              color: theme.colorScheme.primary,
+              size: 20,
+            ),
             const SizedBox(width: 6),
             Text(
               'شبكة المتطوعين',
-              style: tt.labelLarge?.copyWith(color: cs.primary),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),
         const SizedBox(height: 6),
-        Text('ابحث عن منقذ حياة', style: tt.headlineLarge),
+        Text(
+          'ابحث عن منقذ حياة',
+          style: theme.textTheme.headlineLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
         const SizedBox(height: 6),
         Text(
           'ابحث عن المتبرعين المتطوعين في منطقتك بأسوان بسهولة وسرعة.',
-          style: tt.bodyMedium,
+          style: theme.textTheme.bodyMedium,
         ),
       ],
     );
   }
 
-  Widget _buildFilterCard({
-    required List<String> cities,
-    required String city,
-    required List<String> areas,
-    required String area,
-    required bool canSearch,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _LabeledDropdown(
-              label: 'المحافظة / المدينة',
-              icon: Icons.location_city_rounded,
-              value: city,
-              items: cities,
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() {
-                  _draftCity = value;
-                  _draftArea = _kAll;
-                });
-              },
-            ),
-            const SizedBox(height: 16),
-            _LabeledDropdown(
-              label: 'المنطقة / الحي السكني',
-              icon: Icons.near_me_outlined,
-              value: area,
-              items: areas,
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() => _draftArea = value);
-              },
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Text('فصيلة الدم المطلوبة', style: tt.labelLarge),
+  Widget _buildFilterCard(ThemeData theme, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _LabeledDropdown(
+            label: 'المحافظة / المدينة',
+            icon: Icons.location_city_rounded,
+            value: _governorate,
+            items: _governorates,
+            onChanged: _onGovernorateChanged,
+          ),
+          const SizedBox(height: 16),
+          _LabeledDropdown(
+            label: 'المنطقة / الحي السكني',
+            icon: Icons.near_me_outlined,
+            value: _draftArea,
+            items: _areasFor(_governorate),
+            onChanged: _onAreaChanged,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'فصيلة الدم المطلوبة',
+                  style: theme.textTheme.labelLarge,
                 ),
-                Text(
-                  '${_ltr(_draftBloodType)} محددة حالياً',
-                  style: tt.labelMedium?.copyWith(color: cs.primary),
+              ),
+              Text(
+                '${_ltr(_draftBloodType)} محددة حالياً',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            GridView.count(
-              crossAxisCount: 4,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.8,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: _kBloodTypes
-                  .map(
-                    (type) => _BloodTypeChip(
-                  label: type,
-                  selected: type == _draftBloodType,
-                  onTap: () => setState(() => _draftBloodType = type),
-                ),
-              )
-                  .toList(),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: canSearch ? () => _onSearch(city, area) : null,
-              icon: const Icon(Icons.search_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 4,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.8,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            children: AppConstants.bloodTypes
+                .map(
+                  (type) => _SearchBloodChip(
+                    label: type,
+                    selected: type == _draftBloodType,
+                    onTap: () => _onBloodTypeSelected(type),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: _runSearch,
+              icon: const Icon(Icons.search_rounded, size: 20),
               label: const Text('ابحث الآن'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildResultBanner(int count) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final place = _appliedArea == _kAll
-        ? 'محافظة $_appliedCity'
-        : '$_appliedArea، $_appliedCity';
+  Widget _buildResultBanner(ThemeData theme, bool isDark, int count) {
+    final place = _appliedArea == _allAreasLabel
+        ? 'محافظة $_appliedGovernorate'
+        : '$_appliedArea، $_appliedGovernorate';
+
+    final successBg = isDark
+        ? AppColors.success.withAlpha(38)
+        : AppColors.successContainer;
+    final successFg =
+        isDark ? AppColors.successContainer : AppColors.success;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: cs.primaryContainer,
+        color: successBg,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: successFg.withAlpha(90)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.check_circle_rounded, color: cs.primary),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: successFg.withAlpha(46),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.check_circle_rounded, color: successFg),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -432,13 +585,16 @@ class _SearchScreenState extends State<SearchScreen> {
               children: [
                 Text(
                   _foundTitle(count),
-                  style: tt.titleMedium?.copyWith(color: cs.onPrimaryContainer),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: successFg,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${_foundBody(count)} لفصيلة ${_ltr(_appliedBloodType)} '
-                      'في $place.',
-                  style: tt.bodyMedium?.copyWith(color: cs.onPrimaryContainer),
+                  'في $place.',
+                  style: theme.textTheme.bodyMedium,
                 ),
               ],
             ),
@@ -448,12 +604,14 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildPrivacyCard() {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    return Card(
+  Widget _buildPrivacyCard(ThemeData theme, bool isDark) {
+    return Material(
+      color: theme.colorScheme.surface,
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: theme.colorScheme.outline),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -462,30 +620,43 @@ class _SearchScreenState extends State<SearchScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.shield_outlined, color: cs.primary, size: 20),
+                Icon(
+                  Icons.shield_outlined,
+                  color: theme.colorScheme.primary,
+                  size: 20,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'لأسباب تتعلق بالخصوصية، يتم الاحتفاظ بتفاصيل المتبرع آمنة. '
-                        'يرجى نشر طلب لإخطارهم فوراً.',
-                    style: tt.bodyMedium,
+                    'يرجى نشر طلب لإخطارهم فوراً.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 12.5,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          Divider(height: 1, color: cs.outline),
+          Divider(height: 1, color: theme.colorScheme.outline),
           InkWell(
-            onTap: () => context.push(_kCreateRequestRoute),
+            onTap: _openCreateRequest,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  Icon(Icons.campaign_outlined, color: cs.primary, size: 18),
+                  Icon(
+                    Icons.campaign_outlined,
+                    color: theme.colorScheme.primary,
+                    size: 18,
+                  ),
                   const SizedBox(width: 8),
                   Text(
                     'نشر طلب استغاثة',
-                    style: tt.labelLarge?.copyWith(color: cs.primary),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
@@ -496,67 +667,101 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildListHeader() {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
+  Widget _buildListHeader(ThemeData theme, bool isDark) {
     return Row(
       children: [
         Expanded(
-          child: Text('المتبرعون الجاهزون بالقرب منك', style: tt.titleLarge),
+          child: Text(
+            'المتبرعون الجاهزون بالقرب منك',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest,
+            color: theme.colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Text('تم التحقق طبياً', style: tt.labelMedium),
+          child: Text(
+            'تم التحقق طبياً',
+            style: theme.textTheme.labelMedium,
+          ),
         ),
       ],
     );
   }
 }
 
-// ───────────────────────────────────────────────────────────────────────────
-// Widgets خاصة بالشاشة (كلها من الثيم)
-// ───────────────────────────────────────────────────────────────────────────
-
 class _SearchHeader extends StatelessWidget {
-  const _SearchHeader({required this.onBellTap});
+  const _SearchHeader({
+    required this.unreadCount,
+    required this.onBellTap,
+  });
 
+  final int unreadCount;
   final VoidCallback onBellTap;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
+    final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        color: cs.surface,
-        border: Border(bottom: BorderSide(color: cs.outline)),
+        color: theme.colorScheme.surface,
+        border: Border(bottom: BorderSide(color: theme.colorScheme.outline)),
       ),
       child: Row(
         children: [
-          Icon(Icons.location_on_outlined, color: cs.primary, size: 28),
+          Icon(
+            Icons.location_on_outlined,
+            color: theme.colorScheme.primary,
+            size: 28,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'نبض الحياة - أسوان',
-                  style: tt.titleLarge?.copyWith(color: cs.primary),
+                  AppConstants.appNameArabic,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-                Text('شبكة التبرع المركزية', style: tt.labelSmall),
+                Text(
+                  'شبكة التبرع المركزية',
+                  style: theme.textTheme.labelSmall,
+                ),
               ],
             ),
           ),
           IconButton(
             onPressed: onBellTap,
-            icon: const Icon(Icons.notifications_none_rounded),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  Icons.notifications_none_rounded,
+                  color: theme.colorScheme.onSurface,
+                ),
+                if (unreadCount > 0)
+                  PositionedDirectional(
+                    top: 0,
+                    end: 2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -581,36 +786,52 @@ class _LabeledDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: tt.labelLarge),
+        Text(
+          label,
+          style: theme.textTheme.labelLarge,
+        ),
         const SizedBox(height: 8),
-        InputDecorator(
-          decoration: InputDecoration(
-            prefixIcon: Icon(icon, color: cs.primary),
+        Container(
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: theme.scaffoldBackgroundColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: theme.colorScheme.outline),
           ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: value,
-              isExpanded: true,
-              isDense: true,
-              style: tt.titleMedium,
-              dropdownColor: cs.surface,
-              borderRadius: BorderRadius.circular(12),
-              items: items
-                  .map(
-                    (item) => DropdownMenuItem<String>(
-                  value: item,
-                  child: Text(item),
+          child: Row(
+            children: [
+              Icon(icon, color: theme.colorScheme.primary, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: value,
+                    isExpanded: true,
+                    dropdownColor: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    icon: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: theme.textTheme.bodyMedium?.color,
+                    ),
+                    style: theme.textTheme.titleMedium,
+                    items: items
+                        .map(
+                          (item) => DropdownMenuItem<String>(
+                            value: item,
+                            child: Text(item),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: onChanged,
+                  ),
                 ),
-              )
-                  .toList(),
-              onChanged: onChanged,
-            ),
+              ),
+            ],
           ),
         ),
       ],
@@ -618,9 +839,8 @@ class _LabeledDropdown extends StatelessWidget {
   }
 }
 
-/// شريحة اختيار فصيلة الدم (قابلة للتحديد).
-class _BloodTypeChip extends StatelessWidget {
-  const _BloodTypeChip({
+class _SearchBloodChip extends StatelessWidget {
+  const _SearchBloodChip({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -632,15 +852,19 @@ class _BloodTypeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final foreground = selected ? cs.onPrimary : cs.onSurface;
+    final theme = Theme.of(context);
+    final foreground =
+        selected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface;
 
     return Material(
-      color: selected ? cs.primary : cs.surface,
+      color: selected ? theme.colorScheme.primary : theme.colorScheme.surface,
       clipBehavior: Clip.antiAlias,
       shape: StadiumBorder(
-        side: BorderSide(color: selected ? cs.primary : cs.outline),
+        side: BorderSide(
+          color: selected
+              ? theme.colorScheme.primary
+              : theme.colorScheme.outline,
+        ),
       ),
       child: InkWell(
         onTap: onTap,
@@ -649,13 +873,20 @@ class _BloodTypeChip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (selected) ...[
-                Icon(Icons.check_rounded, size: 16, color: foreground),
+                Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: theme.colorScheme.onPrimary,
+                ),
                 const SizedBox(width: 4),
               ],
               Text(
                 label,
                 textDirection: TextDirection.ltr,
-                style: tt.titleMedium?.copyWith(color: foreground),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: foreground,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ],
           ),
@@ -665,34 +896,41 @@ class _BloodTypeChip extends StatelessWidget {
   }
 }
 
-class _DonorCard extends StatelessWidget {
-  const _DonorCard({
+class _DonorResultCard extends StatelessWidget {
+  const _DonorResultCard({
     required this.donor,
-    required this.displayName,
     required this.alreadyRequested,
     required this.onRequest,
   });
 
   final UserModel donor;
-
-  /// الاسم المختصر (خصوصية): بيجي من DonorsProvider.getPrivacyName.
-  final String displayName;
   final bool alreadyRequested;
   final VoidCallback onRequest;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final successBg = isDark
+        ? AppColors.success.withAlpha(38)
+        : AppColors.successContainer;
+    final successFg =
+        isDark ? AppColors.successContainer : AppColors.success;
 
-    final trimmed = donor.name.trim();
-    final initial = trimmed.isEmpty ? '؟' : trimmed.substring(0, 1);
-    final lastDonation = donor.lastDonationDate.isEmpty
-        ? 'لم يتبرع من قبل'
-        : 'آخر تبرع: ${donor.lastDonationDate}';
+    final distanceLabel = donor.distanceKm == donor.distanceKm.roundToDouble()
+        ? donor.distanceKm.toInt().toString()
+        : donor.distanceKm.toStringAsFixed(1);
 
-    return Card(
+    final initials = donor.abbreviatedName;
+    final place = donor.area.isNotEmpty ? '${donor.area}، ${donor.city}' : donor.city;
+
+    return Container(
       clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.outline),
+      ),
       child: Stack(
         children: [
           Padding(
@@ -703,10 +941,21 @@ class _DonorCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: cs.surfaceContainerHighest,
-                      child: Text(initial, style: tt.titleMedium),
+                    Container(
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: theme.colorScheme.outline),
+                      ),
+                      child: Text(
+                        initials,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -719,8 +968,10 @@ class _DonorCard extends StatelessWidget {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                'المتبرع: $displayName',
-                                style: tt.titleMedium,
+                                'المتبرع: $initials',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -728,13 +979,14 @@ class _DonorCard extends StatelessWidget {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: cs.primaryContainer,
+                                  color: theme.colorScheme.primary.withAlpha(32),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
                                   'فصيلة ${_ltr(donor.bloodType)}',
-                                  style: tt.labelMedium?.copyWith(
-                                    color: cs.onPrimaryContainer,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
@@ -746,14 +998,16 @@ class _DonorCard extends StatelessWidget {
                               Icon(
                                 Icons.place_outlined,
                                 size: 15,
-                                color: cs.onSurfaceVariant,
+                                color: theme.textTheme.bodyMedium?.color,
                               ),
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
-                                  '${donor.area}، ${donor.city}',
+                                  '$place • يبعد $distanceLabel كم',
                                   overflow: TextOverflow.ellipsis,
-                                  style: tt.labelMedium,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
                             ],
@@ -768,7 +1022,7 @@ class _DonorCard extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: cs.surfaceContainerHighest,
+                        color: successBg,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
@@ -778,29 +1032,52 @@ class _DonorCard extends StatelessWidget {
                             width: 6,
                             height: 6,
                             decoration: BoxDecoration(
-                              color: cs.primary,
+                              color: successFg,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Text('متاح الآن', style: tt.labelMedium),
+                          Text(
+                            'متاح الآن',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: successFg,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                Divider(height: 24, color: cs.outline),
+                Divider(height: 24, color: theme.colorScheme.outline),
                 Row(
                   children: [
-                    Icon(
-                      Icons.history_rounded,
-                      size: 18,
-                      color: cs.onSurfaceVariant,
-                    ),
+                    Icon(Icons.history_rounded, size: 18, color: successFg),
                     const SizedBox(width: 6),
-                    Expanded(child: Text(lastDonation, style: tt.labelMedium)),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          text: 'آخر تبرع: ',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 12,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: _lastDonationLabel(donor.lastDonationDate),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                     const SizedBox(width: 8),
-                    FilledButton.icon(
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                      ),
                       onPressed: alreadyRequested ? null : onRequest,
                       icon: Icon(
                         alreadyRequested
@@ -808,7 +1085,7 @@ class _DonorCard extends StatelessWidget {
                             : Icons.send_rounded,
                         size: 16,
                       ),
-                      label: Text(alreadyRequested ? 'تم الإرسال' : 'طلب تبرع'),
+                      label: Text(alreadyRequested ? 'تم الطلب' : 'طلب تبرع'),
                     ),
                   ],
                 ),
@@ -819,7 +1096,7 @@ class _DonorCard extends StatelessWidget {
             start: 0,
             top: 0,
             bottom: 0,
-            child: Container(width: 4, color: cs.primary),
+            child: Container(width: 4, color: theme.colorScheme.primary),
           ),
         ],
       ),

@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/constants.dart';
-import '../../widgets/primary_button.dart';
-import '../../widgets/outlined_app_button.dart';
 import 'package:provider/provider.dart';
+import '../../core/constants.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/outlined_app_button.dart';
+import '../../widgets/primary_button.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -19,30 +19,26 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   int _currentSlide = 0;
   Timer? _autoSlideTimer;
 
-  void _finishOnboarding() {
-    context.read<AuthProvider>().setOnboardingSeen(true);
-  }
-
   final List<Map<String, String>> _slides = [
     {
       'image': 'assets/images/welcome_banner.jpg',
-      'title': 'أنقذ حياة بضغطة زر',
+      'title': 'تبرعك أمان وحياة لغيرك',
       'body':
-          'كل قطرة دم تعني حياة جديدة وأملاً لمريض في مستشفيات أسوان الجامعية ومستشفى كوم أمبو وإدفو.',
+          'تبرع آمن ومريح تحت إشراف طبي كامل داخل مستشفيات أسوان الجامعية والتخصصي ومراكز الدم المعتمدة.',
       'icon': 'favorite',
     },
     {
       'image': 'assets/images/welcome_2.jpg',
-      'title': 'متبرعون بالقرب منك',
+      'title': 'خريطة أسوان التفاعلية اللحظية',
       'body':
-          'خريطة تفاعلية ذكية وشبكة متطوعين جاهزون للاستجابة السريعة لحالات الطوارئ الحرجة في دقائق معدودة.',
+          'تابع أقرب مستشفى وبنك دم على خريطة أسوان ودراو وكوم أمبو، واعرف الفصائل المطلوبة والاتجاهات فوراً.',
       'icon': 'radar',
     },
     {
       'image': 'assets/images/welcome_3.jpg',
-      'title': 'بيانات آمنة وموثوقة',
+      'title': 'توثيق طبي واعتماد بالـ QR',
       'body':
-          'ربط مباشر وسري يخضع للإشراف التام من بنوك الدم الإقليمية والمعايير الطبية المعتمدة بأسوان.',
+          'اعتماد فوري للكوادر الطبية ومراجعة مخزون الفصائل وتأكيد التبرع الفعلي داخل المستشفى عبر رمز الـ QR.',
       'icon': 'verified_user',
     },
   ];
@@ -90,7 +86,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final secondaryText =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -111,7 +107,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             builder: (context, constraints) {
               return SingleChildScrollView(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     minHeight: constraints.maxHeight - 32,
@@ -134,13 +130,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             children: [
                               const PulsingDot(),
                               const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'شبكة طوارئ أسوان الموحدة',
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                              Text(
+                                'شبكة طوارئ أسوان الموحدة',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ],
@@ -151,23 +145,29 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Container(
-                              width: 48,
-                              height: 48,
+                              width: 52,
+                              height: 52,
+                              padding: const EdgeInsets.all(4),
                               decoration: BoxDecoration(
-                                color: AppColors.primary,
-                                borderRadius: BorderRadius.circular(12),
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppColors.primary.withAlpha(45),
+                                ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: AppColors.primary.withAlpha(50),
+                                    color: AppColors.primary.withAlpha(45),
                                     blurRadius: 10,
                                     offset: const Offset(0, 4),
                                   ),
                                 ],
                               ),
                               child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child:
-                                    Image.asset('assets/images/app_icon.png'),
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.asset(
+                                  'assets/images/logo_mark.jpg',
+                                  fit: BoxFit.contain,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -177,7 +177,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                 Text(
                                   'لايف ستريم',
                                   style:
-                                      theme.textTheme.headlineMedium?.copyWith(
+                                  theme.textTheme.headlineMedium?.copyWith(
                                     color: AppColors.primary,
                                     fontWeight: FontWeight.w800,
                                     height: 1.2,
@@ -185,9 +185,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'LifeStream Aswan',
+                                  'نبض الحياة - أسوان',
                                   style: theme.textTheme.labelMedium?.copyWith(
                                     color: secondaryText,
+                                    fontSize: 12,
                                   ),
                                 ),
                               ],
@@ -219,7 +220,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: theme.shadowColor.withAlpha(10),
+                                color: Colors.black.withAlpha(10),
                                 blurRadius: 10,
                                 offset: const Offset(0, 4),
                               ),
@@ -229,8 +230,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           child: Column(
                             children: [
                               SizedBox(
-                                height:
-                                    MediaQuery.textScalerOf(context).scale(320),
+                                height: 315,
                                 child: PageView.builder(
                                   controller: _pageController,
                                   onPageChanged: (index) {
@@ -239,56 +239,56 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                   itemCount: _slides.length,
                                   itemBuilder: (context, index) {
                                     final slide = _slides[index];
-                                    return SingleChildScrollView(
-                                      child: Column(
-                                        children: [
-                                          ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                            child: Image.asset(
-                                              slide['image']!,
-                                              height: 150,
-                                              width: double.infinity,
-                                              fit: BoxFit.cover,
-                                            ),
+                                    return Column(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius:
+                                          BorderRadius.circular(12),
+                                          child: Image.asset(
+                                            slide['image']!,
+                                            height: 150,
+                                            width: double.infinity,
+                                            fit: BoxFit.cover,
                                           ),
-                                          const SizedBox(height: 16),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Icon(_iconFor(slide['icon']),
-                                                  color: AppColors.primary,
-                                                  size: 20),
-                                              const SizedBox(width: 6),
-                                              Flexible(
-                                                child: Text(
-                                                  slide['title']!,
-                                                  style: theme
-                                                      .textTheme.titleMedium
-                                                      ?.copyWith(
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
+                                        ),
+                                        const SizedBox(height: 16),
+                                        Row(
+                                          mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                          children: [
+                                            Icon(_iconFor(slide['icon']),
+                                                color: AppColors.primary,
+                                                size: 20),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: Text(
+                                                slide['title']!,
+                                                style: theme
+                                                    .textTheme.titleMedium
+                                                    ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
                                                 ),
+                                                overflow: TextOverflow.ellipsis,
                                               ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 10),
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 12),
-                                            child: Text(
-                                              slide['body']!,
-                                              style: theme.textTheme.bodyMedium
-                                                  ?.copyWith(
-                                                height: 1.5,
-                                                color: secondaryText,
-                                              ),
-                                              textAlign: TextAlign.center,
                                             ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12),
+                                          child: Text(
+                                            slide['body']!,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                              height: 1.5,
+                                              fontSize: 13,
+                                              color: secondaryText,
+                                            ),
+                                            textAlign: TextAlign.center,
                                           ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     );
                                   },
                                 ),
@@ -299,10 +299,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children:
-                                    List.generate(_slides.length, (index) {
+                                List.generate(_slides.length, (index) {
                                   final isActive = index == _currentSlide;
                                   return AnimatedContainer(
-                                    duration: const Duration(milliseconds: 300),
+                                    duration:
+                                    const Duration(milliseconds: 300),
                                     margin: const EdgeInsets.symmetric(
                                         horizontal: 4),
                                     height: 8,
@@ -311,8 +312,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                       color: isActive
                                           ? AppColors.primary
                                           : (isDark
-                                              ? AppColors.darkBorder
-                                              : AppColors.border),
+                                          ? AppColors.darkBorder
+                                          : AppColors.border),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                   );
@@ -326,10 +327,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         const SizedBox(height: 24),
 
                         PrimaryButton(
-                          text: 'ابدأ الآن كمتبرع',
+                          text: 'ابدأ الآن وانضم للشبكة',
                           icon: Icons.bloodtype_rounded,
                           onPressed: () {
-                            _finishOnboarding();
+                            context.read<AuthProvider?>()?.markOnboardingSeen();
                             context.push('/login-register?tab=register');
                           },
                         ),
@@ -338,14 +339,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           text: 'تسجيل الدخول',
                           icon: Icons.login_rounded,
                           onPressed: () {
-                            _finishOnboarding();
+                            context.read<AuthProvider?>()?.markOnboardingSeen();
                             context.push('/login-register?tab=login');
                           },
                         ),
                         const SizedBox(height: 12),
                         TextButton(
                           onPressed: () {
-                            _finishOnboarding();
+                            context.read<AuthProvider?>()?.markOnboardingSeen();
                             context.go('/home');
                           },
                           child: Row(
@@ -358,6 +359,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                   style: theme.textTheme.labelLarge?.copyWith(
                                     color: secondaryText,
                                   ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               const SizedBox(width: 4),
@@ -370,7 +372,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         Divider(
                           height: 1,
                           color:
-                              isDark ? AppColors.darkBorder : AppColors.border,
+                          isDark ? AppColors.darkBorder : AppColors.border,
                         ),
                         const SizedBox(height: 14),
                         Row(
@@ -384,7 +386,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                                 'بإشراف بنك الدم الإقليمي بمحافظة أسوان',
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   color: secondaryText,
+                                  fontSize: 11,
                                 ),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
@@ -427,13 +431,13 @@ class _PulsingDotState extends State<PulsingDot>
   @override
   Widget build(BuildContext context) {
     Widget dot() => Container(
-          width: 8,
-          height: 8,
-          decoration: const BoxDecoration(
-            color: AppColors.primary,
-            shape: BoxShape.circle,
-          ),
-        );
+      width: 8,
+      height: 8,
+      decoration: const BoxDecoration(
+        color: AppColors.primary,
+        shape: BoxShape.circle,
+      ),
+    );
 
     return SizedBox(
       width: 16,
