@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import '../../core/constants.dart';
+import '../../models/blood_request_model.dart';
 import '../../models/hospital_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/hospitals_provider.dart';
 import '../../providers/load_status.enum.dart';
+import '../../providers/requests_provider.dart';
 import '../../widgets/empty_view.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/loading_view.dart';
@@ -15,31 +16,26 @@ enum _UrgencyOption {
   critical(
     label: 'حرج جداً (طوارئ وعناية مركزة)',
     subtitle: 'الاحتياج خلال أقل من 3 ساعات',
-    shortLabel: 'حرج جداً',
     modelValue: 'حرجة جداً (طوارئ وعناية مركزة)',
   ),
   urgent24h(
     label: 'عاجل خلال 24 ساعة',
     subtitle: 'حالات العمليات الطارئة ونقل الدم الدوري',
-    shortLabel: 'عاجل (24 ساعة)',
     modelValue: 'عاجل خلال 24 ساعة',
   ),
   scheduled(
     label: 'عملية مجدولة',
     subtitle: 'توفير رصيد مسبق قبل موعد الجراحة',
-    shortLabel: 'عملية مجدولة',
     modelValue: 'عملية مجدولة',
   );
 
   final String label;
   final String subtitle;
-  final String shortLabel;
   final String modelValue;
 
   const _UrgencyOption({
     required this.label,
     required this.subtitle,
-    required this.shortLabel,
     required this.modelValue,
   });
 }
@@ -64,6 +60,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   bool _isMedicallyConfirmed = true;
   bool _showHospitalError = false;
   bool _showConfirmationError = false;
+  bool _isSubmitting = false;
 
   static const int _minUnits = 1;
   static const int _maxUnits = 6;
@@ -108,7 +105,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         final theme = Theme.of(sheetContext);
-        final isDark = theme.brightness == Brightness.dark;
+        final colorScheme = theme.colorScheme;
         String query = '';
 
         return StatefulBuilder(
@@ -125,7 +122,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
             return Container(
               height: MediaQuery.of(context).size.height * 0.68,
               decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface : AppColors.surface,
+                color: colorScheme.surface,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(24),
                 ),
@@ -137,7 +134,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: isDark ? AppColors.darkBorder : AppColors.border,
+                      color: colorScheme.outline,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -148,14 +145,12 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                         Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            color: isDark
-                                ? AppColors.darkPrimaryContainer
-                                : AppColors.primaryContainer,
+                            color: colorScheme.primaryContainer,
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.local_hospital_rounded,
-                            color: AppColors.primary,
+                            color: colorScheme.primary,
                             size: 20,
                           ),
                         ),
@@ -192,10 +187,6 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                       decoration: const InputDecoration(
                         hintText: 'ابحث باسم المستشفى أو المدينة...',
                         prefixIcon: Icon(Icons.search_rounded),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
                       ),
                     ),
                   ),
@@ -224,21 +215,15 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                                   padding: const EdgeInsets.all(14),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? (isDark
-                                            ? AppColors.darkPrimaryContainer
-                                                .withAlpha(140)
-                                            : AppColors.primaryContainer
-                                                .withAlpha(140))
-                                        : (isDark
-                                            ? AppColors.darkSurfaceContainer
-                                            : AppColors.background),
+                                        ? colorScheme.primaryContainer
+                                            .withAlpha(140)
+                                        : colorScheme.surfaceContainerHighest
+                                            .withAlpha(110),
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
                                       color: isSelected
-                                          ? AppColors.primary
-                                          : (isDark
-                                              ? AppColors.darkBorder
-                                              : AppColors.border),
+                                          ? colorScheme.primary
+                                          : colorScheme.outline,
                                       width: isSelected ? 1.5 : 1,
                                     ),
                                   ),
@@ -247,10 +232,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                                       Icon(
                                         Icons.apartment_rounded,
                                         color: isSelected
-                                            ? AppColors.primary
-                                            : (isDark
-                                                ? AppColors.darkTextSecondary
-                                                : AppColors.textSecondary),
+                                            ? colorScheme.primary
+                                            : theme.textTheme.bodyMedium?.color,
                                         size: 22,
                                       ),
                                       const SizedBox(width: 12),
@@ -265,23 +248,22 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                                                   ?.copyWith(
                                                 fontWeight: FontWeight.w700,
                                                 color: isSelected
-                                                    ? AppColors.primary
+                                                    ? colorScheme.primary
                                                     : null,
                                               ),
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
                                               '${hospital.address} • ${hospital.workingHours}',
-                                              style: theme.textTheme.labelSmall
-                                                  ?.copyWith(fontSize: 11),
+                                              style: theme.textTheme.labelSmall,
                                             ),
                                           ],
                                         ),
                                       ),
                                       if (isSelected)
-                                        const Icon(
+                                        Icon(
                                           Icons.check_circle_rounded,
-                                          color: AppColors.primary,
+                                          color: colorScheme.primary,
                                           size: 22,
                                         ),
                                     ],
@@ -320,7 +302,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           ),
           title: Row(
             children: [
-              const Icon(Icons.info_outline_rounded, color: AppColors.primary),
+              Icon(Icons.info_outline_rounded, color: theme.colorScheme.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -336,11 +318,20 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _helpPoint(theme, 'تأكد من اختيار المستشفى الصحيح لتوجيه المتبرعين لبنك الدم التابع.'),
+              _helpPoint(
+                theme,
+                'تأكد من اختيار المستشفى الصحيح لتوجيه المتبرعين لبنك الدم التابع.',
+              ),
               const SizedBox(height: 8),
-              _helpPoint(theme, 'احرص على كتابة رقم هاتف متاح للرد الفوري على المتطوعين.'),
+              _helpPoint(
+                theme,
+                'احرص على كتابة رقم هاتف متاح للرد الفوري على المتطوعين.',
+              ),
               const SizedBox(height: 8),
-              _helpPoint(theme, 'الحد الأقصى في النداء الواحد 6 أكياس لتسريع تغطية الحالة.'),
+              _helpPoint(
+                theme,
+                'الحد الأقصى في النداء الواحد 6 أكياس لتسريع تغطية الحالة.',
+              ),
             ],
           ),
           actions: [
@@ -358,9 +349,9 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(top: 6),
-          child: Icon(Icons.circle, size: 6, color: AppColors.primary),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Icon(Icons.circle, size: 6, color: theme.colorScheme.primary),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -373,20 +364,48 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  void _handleSubmitPreview(AuthProvider authProvider) {
-    if (authProvider.isGuest) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: const Text('يرجى تسجيل الدخول أولاً لنشر طلب استغاثة'),
-            action: SnackBarAction(
-              label: 'تسجيل الدخول',
-              onPressed: () => context.push('/login-register?tab=login'),
+  void _showSnackMessage(
+    String message, {
+    bool isError = false,
+    SnackBarAction? action,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: isError ? colorScheme.error : null,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          content: Text(
+            message,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: isError ? colorScheme.onError : colorScheme.surface,
             ),
           ),
-        );
+          action: action,
+        ),
+      );
+  }
+
+  Future<void> _handleSubmit(
+    AuthProvider authProvider,
+    RequestsProvider requestsProvider,
+  ) async {
+    if (_isSubmitting) return;
+
+    final currentUser = authProvider.currentUser;
+    if (currentUser == null) {
+      _showSnackMessage(
+        'يرجى تسجيل الدخول أولاً لنشر طلب استغاثة',
+        action: SnackBarAction(
+          label: 'تسجيل الدخول',
+          onPressed: () => context.push('/login-register?tab=login'),
+        ),
+      );
       return;
     }
 
@@ -400,188 +419,75 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     });
 
     if (!hasHospital || !isFormValid || !hasConfirmed) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.error,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          content: Text(
-            !hasHospital
-                ? 'يرجى اختيار المستشفى أو المركز الطبي أولاً'
-                : !hasConfirmed
-                    ? 'يرجى تأكيد الإقرار الطبي للمتابعة'
-                    : 'يرجى استكمال بيانات التواصل المطلوبة بشكل صحيح',
-            style: const TextStyle(fontFamily: 'Cairo', color: Colors.white),
-          ),
-        ),
+      _showSnackMessage(
+        !hasHospital
+            ? 'يرجى اختيار المستشفى أو المركز الطبي أولاً'
+            : !hasConfirmed
+                ? 'يرجى تأكيد الإقرار الطبي للمتابعة'
+                : 'يرجى استكمال بيانات التواصل المطلوبة بشكل صحيح',
+        isError: true,
       );
       return;
     }
 
     HapticFeedback.mediumImpact();
-    _showPreviewConfirmationSheet();
-  }
+    setState(() => _isSubmitting = true);
 
-  void _showPreviewConfirmationSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        final theme = Theme.of(sheetContext);
-        final isDark = theme.brightness == Brightness.dark;
+    bool success = false;
+    try {
+      success = await requestsProvider.createRequest(
+        hospitalId: _selectedHospital!.id,
+        hospitalName: _selectedHospital!.name,
+        patientName: _contactNameController.text.trim(),
+        bloodType: _selectedBloodType,
+        unitsNeeded: _unitsCount,
+        urgencyLevel: _selectedUrgency.modelValue,
+        locationAddress: _selectedHospital!.address,
+        contactPhone: _phoneController.text.trim(),
+        notes: _notesController.text.trim(),
+        createdBy: currentUser.id,
+        isAdmin: authProvider.isAdmin,
+      );
+    } catch (_) {
+      success = false;
+    }
 
-        return Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : AppColors.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkBorder : AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: const BoxDecoration(
-                    color: AppColors.successContainer,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.check_circle_rounded,
-                    color: AppColors.success,
-                    size: 34,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'جاهز لنشر نداء الاستغاثة',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.darkSurfaceContainer
-                        : AppColors.background,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isDark ? AppColors.darkBorder : AppColors.border,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      _summaryRow(theme, 'المستشفى', _selectedHospital!.name),
-                      const Divider(height: 16),
-                      _summaryRow(
-                        theme,
-                        'الفصيلة والكمية',
-                        '$_selectedBloodType • $_unitsCount ${_unitsLabel(_unitsCount)}',
-                      ),
-                      const Divider(height: 16),
-                      _summaryRow(
-                        theme,
-                        'درجة الخطورة',
-                        _selectedUrgency.shortLabel,
-                      ),
-                      const Divider(height: 16),
-                      _summaryRow(
-                        theme,
-                        'مسؤول الحالة',
-                        '${_contactNameController.text.trim()} (${_phoneController.text.trim()})',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        child: const Text('تعديل البيانات'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          if (context.canPop()) {
-                            context.pop();
-                          } else {
-                            context.go('/home');
-                          }
-                        },
-                        child: const Text('تم'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (!success) {
+      _showSnackMessage(
+        requestsProvider.errorMessage ?? 'تعذر حفظ طلب الاستغاثة، حاول مرة أخرى',
+        isError: true,
+      );
+      return;
+    }
+
+    _showSnackMessage(
+      authProvider.isAdmin
+          ? 'تم نشر طلب الاستغاثة الفوري بنجاح'
+          : 'تم إرسال طلب الاستغاثة بنجاح وهو الآن بانتظار اعتماد الأدمن',
     );
-  }
-
-  Widget _summaryRow(ThemeData theme, String label, String value) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$label:',
-          style: theme.textTheme.labelMedium,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ],
-    );
+    context.go('/home');
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
     final hospitalsProvider = context.watch<HospitalsProvider>();
     final authProvider = context.watch<AuthProvider>();
+    final requestsProvider = context.watch<RequestsProvider>();
 
     return Scaffold(
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(68),
         child: Container(
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : AppColors.surface,
+            color: colorScheme.surface,
             border: Border(
               bottom: BorderSide(
-                color: isDark ? AppColors.darkBorder : AppColors.border,
+                color: colorScheme.outline,
                 width: 0.8,
               ),
             ),
@@ -611,19 +517,22 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              'طلب استغاثة دم عاجل',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 17,
+                            Flexible(
+                              child: Text(
+                                'طلب استغاثة دم عاجل',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 6),
                             Container(
                               width: 8,
                               height: 8,
-                              decoration: const BoxDecoration(
-                                color: AppColors.primary,
+                              decoration: BoxDecoration(
+                                color: colorScheme.primary,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -634,19 +543,18 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.location_on_outlined,
                               size: 13,
-                              color: AppColors.primary,
+                              color: colorScheme.primary,
                             ),
                             const SizedBox(width: 3),
-                            Text(
-                              'محافظة أسوان والمدن المجاورة',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontSize: 11,
-                                color: isDark
-                                    ? AppColors.darkTextSecondary
-                                    : AppColors.textSecondary,
+                            Flexible(
+                              child: Text(
+                                'محافظة أسوان والمدن المجاورة',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall,
                               ),
                             ),
                           ],
@@ -658,9 +566,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     tooltip: 'إرشادات الطلب',
                     icon: Icon(
                       Icons.help_outline_rounded,
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.textSecondary,
+                      color: theme.textTheme.bodyMedium?.color,
                     ),
                     onPressed: _showHelpDialog,
                   ),
@@ -670,15 +576,20 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           ),
         ),
       ),
-      body: _buildBody(theme, isDark, hospitalsProvider, authProvider),
+      body: _buildBody(
+        theme,
+        hospitalsProvider,
+        authProvider,
+        requestsProvider,
+      ),
     );
   }
 
   Widget _buildBody(
     ThemeData theme,
-    bool isDark,
     HospitalsProvider hospitalsProvider,
     AuthProvider authProvider,
+    RequestsProvider requestsProvider,
   ) {
     if (hospitalsProvider.status == LoadStatus.loading) {
       return const LoadingView(message: 'جاري تحميل مستشفيات محافظة أسوان...');
@@ -701,6 +612,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     }
 
     final hospitals = hospitalsProvider.hospitals;
+    final activeRequests = requestsProvider.activeRequests();
 
     return Form(
       key: _formKey,
@@ -713,25 +625,27 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
               _buildGuestNoticeBanner(theme),
               const SizedBox(height: 14),
             ],
-            _buildVerifiedAlertBanner(theme, isDark),
+            _buildVerifiedAlertBanner(theme),
             const SizedBox(height: 14),
-            _buildHospitalCard(theme, isDark, hospitals),
+            _buildHospitalCard(theme, hospitals),
             const SizedBox(height: 14),
-            _buildBloodTypeCard(theme, isDark),
+            _buildBloodTypeCard(theme),
             const SizedBox(height: 14),
-            _buildUnitsStepperCard(theme, isDark),
+            _buildUnitsStepperCard(theme),
             const SizedBox(height: 14),
-            _buildUrgencyCard(theme, isDark),
+            _buildUrgencyCard(theme),
             const SizedBox(height: 14),
-            _buildContactCard(theme, isDark),
+            _buildContactCard(theme),
             const SizedBox(height: 14),
-            _buildNotesCard(theme, isDark),
+            _buildNotesCard(theme),
             const SizedBox(height: 14),
-            _buildConfirmationCard(theme, isDark),
+            _buildConfirmationCard(theme),
             const SizedBox(height: 18),
-            _buildSubmitSection(theme, isDark, authProvider),
-            const SizedBox(height: 16),
-            _buildConcurrentAlertCard(theme, isDark),
+            _buildSubmitSection(theme, authProvider, requestsProvider),
+            if (activeRequests.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _buildConcurrentAlertCard(theme, activeRequests.first),
+            ],
           ],
         ),
       ),
@@ -739,18 +653,19 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   }
 
   Widget _buildGuestNoticeBanner(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
+        color: colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.colorScheme.outline.withAlpha(110)),
+        border: Border.all(color: colorScheme.outline),
       ),
       child: Row(
         children: [
           Icon(
             Icons.person_outline_rounded,
-            color: theme.colorScheme.primary,
+            color: colorScheme.primary,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -781,26 +696,27 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildVerifiedAlertBanner(ThemeData theme, bool isDark) {
+  Widget _buildVerifiedAlertBanner(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.darkPrimaryContainer.withAlpha(150)
-            : const Color(0xFFFFF1F1),
+        color: colorScheme.primaryContainer.withAlpha(isDark ? 150 : 210),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: AppColors.primary.withAlpha(isDark ? 90 : 40),
+          color: colorScheme.primary.withAlpha(isDark ? 90 : 45),
         ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 2),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
             child: Icon(
               Icons.emergency_rounded,
-              color: AppColors.primary,
+              color: colorScheme.primary,
               size: 22,
             ),
           ),
@@ -812,22 +728,16 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                 Text(
                   'نداء استغاثة طبي معتمد',
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: isDark
-                        ? const Color(0xFFFFB3AC)
-                        : AppColors.primaryDark,
+                    color: colorScheme.onPrimaryContainer,
                     fontWeight: FontWeight.w800,
-                    fontSize: 14,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   'سيتم إرسال الطلب للمراجعة الطبية وبث إشعار فوري لجميع المتبرعين فور اعتماده.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 12.5,
+                  style: theme.textTheme.labelMedium?.copyWith(
                     height: 1.45,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : const Color(0xFF5B403D),
+                    color: colorScheme.onPrimaryContainer.withAlpha(220),
                   ),
                 ),
               ],
@@ -838,25 +748,27 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildSectionCard({
-    required bool isDark,
+  Widget _buildSectionCard(
+    ThemeData theme, {
     required Widget child,
     Color? borderColor,
   }) {
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.surface,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color:
-              borderColor ?? (isDark ? AppColors.darkBorder : AppColors.border),
+          color: borderColor ?? colorScheme.outline,
         ),
         boxShadow: isDark
             ? null
             : [
                 BoxShadow(
-                  color: Colors.black.withAlpha(8),
+                  color: colorScheme.onSurface.withAlpha(10),
                   blurRadius: 10,
                   offset: const Offset(0, 2),
                 ),
@@ -872,16 +784,16 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     required String title,
     String? trailingText,
   }) {
+    final colorScheme = theme.colorScheme;
     return Row(
       children: [
-        Icon(icon, color: AppColors.primary, size: 20),
+        Icon(icon, color: colorScheme.primary, size: 20),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             title,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
-              fontSize: 15,
             ),
           ),
         ),
@@ -889,9 +801,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           Text(
             trailingText,
             style: theme.textTheme.labelMedium?.copyWith(
-              color: AppColors.primary,
+              color: colorScheme.primary,
               fontWeight: FontWeight.w700,
-              fontSize: 12,
             ),
           ),
       ],
@@ -900,14 +811,14 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
 
   Widget _buildHospitalCard(
     ThemeData theme,
-    bool isDark,
     List<HospitalModel> hospitals,
   ) {
+    final colorScheme = theme.colorScheme;
     final hasSelection = _selectedHospital != null;
 
     return _buildSectionCard(
-      isDark: isDark,
-      borderColor: _showHospitalError ? AppColors.error : null,
+      theme,
+      borderColor: _showHospitalError ? colorScheme.error : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -919,21 +830,19 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           ),
           const SizedBox(height: 12),
           InkWell(
-            onTap: () => _openHospitalPicker(hospitals),
+            onTap: _isSubmitting ? null : () => _openHospitalPicker(hospitals),
             borderRadius: BorderRadius.circular(12),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
               decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.darkSurfaceContainer
-                    : AppColors.background,
+                color: colorScheme.surfaceContainerHighest.withAlpha(110),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: _showHospitalError
-                      ? AppColors.error
+                      ? colorScheme.error
                       : (hasSelection
-                          ? AppColors.primary.withAlpha(140)
-                          : (isDark ? AppColors.darkBorder : AppColors.border)),
+                          ? colorScheme.primary.withAlpha(140)
+                          : colorScheme.outline),
                 ),
               ),
               child: Row(
@@ -942,10 +851,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     Icons.domain_rounded,
                     size: 20,
                     color: hasSelection
-                        ? AppColors.primary
-                        : (isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.textSecondary),
+                        ? colorScheme.primary
+                        : theme.textTheme.bodyMedium?.color,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -955,25 +862,18 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 14,
                         fontWeight:
                             hasSelection ? FontWeight.w700 : FontWeight.w500,
                         color: hasSelection
-                            ? (isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.textPrimary)
-                            : (isDark
-                                ? AppColors.darkTextSecondary
-                                : AppColors.textSecondary),
+                            ? colorScheme.onSurface
+                            : theme.textTheme.bodyMedium?.color,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Icon(
                     Icons.keyboard_arrow_down_rounded,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
+                    color: theme.textTheme.bodyMedium?.color,
                   ),
                 ],
               ),
@@ -984,8 +884,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
             Text(
               'يرجى تحديد المستشفى أو المركز الطبي',
               style: theme.textTheme.labelSmall?.copyWith(
-                color: AppColors.error,
-                fontSize: 11.5,
+                color: colorScheme.error,
               ),
             ),
           ],
@@ -995,9 +894,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
               Icon(
                 Icons.near_me_outlined,
                 size: 14,
-                color: isDark
-                    ? AppColors.darkTextSecondary
-                    : AppColors.textSecondary,
+                color: theme.textTheme.bodyMedium?.color,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -1005,15 +902,12 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                   hasSelection
                       ? 'تم ربط الطلب تلقائياً ببنك دم ${_selectedHospital!.name}'
                       : 'يتم تحديد بنك الدم التابع تلقائياً للتنسيق الفوري',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 11.5,
+                  style: theme.textTheme.labelMedium?.copyWith(
                     color: hasSelection
-                        ? AppColors.success
-                        : (isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.textSecondary),
+                        ? colorScheme.primary
+                        : theme.textTheme.labelMedium?.color,
                     fontWeight:
-                        hasSelection ? FontWeight.w600 : FontWeight.w400,
+                        hasSelection ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -1024,12 +918,13 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildBloodTypeCard(ThemeData theme, bool isDark) {
+  Widget _buildBloodTypeCard(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
     const firstRow = ['A+', 'A-', 'B+', 'B-'];
     const secondRow = ['AB+', 'AB-', 'O+', 'O-'];
 
     return _buildSectionCard(
-      isDark: isDark,
+      theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1040,27 +935,24 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
             trailingText: 'حدد فصيلة',
           ),
           const SizedBox(height: 14),
-          _buildBloodTypeRow(theme, isDark, firstRow),
+          _buildBloodTypeRow(theme, firstRow),
           const SizedBox(height: 10),
-          _buildBloodTypeRow(theme, isDark, secondRow),
+          _buildBloodTypeRow(theme, secondRow),
           const SizedBox(height: 12),
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.check_circle_outline_rounded,
                 size: 15,
-                color: AppColors.primary,
+                color: colorScheme.primary,
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   _bloodTypeNotes[_selectedBloodType] ?? '',
                   style: theme.textTheme.labelMedium?.copyWith(
-                    color: isDark
-                        ? const Color(0xFFFFB3AC)
-                        : AppColors.primaryDark,
+                    color: colorScheme.primary,
                     fontWeight: FontWeight.w700,
-                    fontSize: 12,
                   ),
                 ),
               ),
@@ -1071,44 +963,38 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildBloodTypeRow(
-    ThemeData theme,
-    bool isDark,
-    List<String> types,
-  ) {
+  Widget _buildBloodTypeRow(ThemeData theme, List<String> types) {
     return Row(
       children: [
         for (int i = 0; i < types.length; i++) ...[
           if (i > 0) const SizedBox(width: 8),
           Expanded(
-            child: _buildBloodTypePill(theme, isDark, types[i]),
+            child: _buildBloodTypePill(theme, types[i]),
           ),
         ],
       ],
     );
   }
 
-  Widget _buildBloodTypePill(
-    ThemeData theme,
-    bool isDark,
-    String bloodType,
-  ) {
+  Widget _buildBloodTypePill(ThemeData theme, String bloodType) {
+    final colorScheme = theme.colorScheme;
     final isSelected = _selectedBloodType == bloodType;
     final bgColor = isSelected
-        ? (isDark ? AppColors.darkPrimaryContainer : AppColors.primaryContainer)
-        : (isDark ? AppColors.darkSurfaceContainer : AppColors.surface);
-    final borderColor = isSelected
-        ? AppColors.primary
-        : (isDark ? AppColors.darkBorder : AppColors.border);
+        ? colorScheme.primaryContainer
+        : colorScheme.surfaceContainerHighest.withAlpha(110);
+    final borderColor =
+        isSelected ? colorScheme.primary : colorScheme.outline;
     final textColor = isSelected
-        ? (isDark ? const Color(0xFFFFB3AC) : AppColors.primary)
-        : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary);
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.onSurface;
 
     return InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() => _selectedBloodType = bloodType);
-      },
+      onTap: _isSubmitting
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              setState(() => _selectedBloodType = bloodType);
+            },
       borderRadius: BorderRadius.circular(24),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
@@ -1128,7 +1014,6 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
             bloodType,
             style: theme.textTheme.labelLarge?.copyWith(
               color: textColor,
-              fontSize: 15,
               fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
             ),
           ),
@@ -1137,12 +1022,13 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildUnitsStepperCard(ThemeData theme, bool isDark) {
-    final canDecrease = _unitsCount > _minUnits;
-    final canIncrease = _unitsCount < _maxUnits;
+  Widget _buildUnitsStepperCard(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
+    final canDecrease = !_isSubmitting && _unitsCount > _minUnits;
+    final canIncrease = !_isSubmitting && _unitsCount < _maxUnits;
 
     return _buildSectionCard(
-      isDark: isDark,
+      theme,
       child: Row(
         children: [
           Expanded(
@@ -1152,11 +1038,11 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 2),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
                       child: Icon(
                         Icons.bloodtype_outlined,
-                        color: AppColors.primary,
+                        color: colorScheme.primary,
                         size: 20,
                       ),
                     ),
@@ -1166,8 +1052,6 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                         'عدد الأكياس المطلوبة',
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                          height: 1.3,
                         ),
                       ),
                     ),
@@ -1176,12 +1060,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'الحد الأقصى لكل نداء $_maxUnits أكياس',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 11.5,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
-                  ),
+                  style: theme.textTheme.labelMedium,
                 ),
               ],
             ),
@@ -1190,22 +1069,18 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.darkSurfaceContainer
-                  : AppColors.background,
+              color: colorScheme.surfaceContainerHighest.withAlpha(110),
               borderRadius: BorderRadius.circular(30),
-              border: Border.all(
-                color: isDark ? AppColors.darkBorder : AppColors.border,
-              ),
+              border: Border.all(color: colorScheme.outline),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _stepperCircleButton(
+                  theme,
                   icon: Icons.remove_rounded,
                   enabled: canDecrease,
                   isPrimary: false,
-                  isDark: isDark,
                   onTap: () => _updateUnits(-1),
                 ),
                 SizedBox(
@@ -1217,28 +1092,23 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                         '$_unitsCount',
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w800,
-                          fontSize: 20,
                           height: 1.1,
                         ),
                       ),
                       Text(
                         _unitsLabel(_unitsCount),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 11.5,
+                        style: theme.textTheme.labelMedium?.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: isDark
-                              ? AppColors.darkTextSecondary
-                              : AppColors.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
                 _stepperCircleButton(
+                  theme,
                   icon: Icons.add_rounded,
                   enabled: canIncrease,
                   isPrimary: true,
-                  isDark: isDark,
                   onTap: () => _updateUnits(1),
                 ),
               ],
@@ -1249,30 +1119,27 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _stepperCircleButton({
+  Widget _stepperCircleButton(
+    ThemeData theme, {
     required IconData icon,
     required bool enabled,
     required bool isPrimary,
-    required bool isDark,
     required VoidCallback onTap,
   }) {
+    final colorScheme = theme.colorScheme;
     final bgColor = isPrimary
-        ? (enabled ? AppColors.primary : AppColors.primary.withAlpha(90))
-        : (isDark ? AppColors.darkSurface : AppColors.surface);
+        ? (enabled ? colorScheme.primary : colorScheme.primary.withAlpha(90))
+        : colorScheme.surface;
     final iconColor = isPrimary
-        ? Colors.white
-        : (enabled
-            ? (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary)
-            : AppColors.textDisabled);
+        ? colorScheme.onPrimary
+        : (enabled ? colorScheme.onSurface : colorScheme.outline);
 
     return Material(
       color: bgColor,
       shape: CircleBorder(
         side: isPrimary
             ? BorderSide.none
-            : BorderSide(
-                color: isDark ? AppColors.darkBorder : AppColors.border,
-              ),
+            : BorderSide(color: colorScheme.outline),
       ),
       child: InkWell(
         onTap: enabled ? onTap : null,
@@ -1286,9 +1153,10 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildUrgencyCard(ThemeData theme, bool isDark) {
+  Widget _buildUrgencyCard(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
     return _buildSectionCard(
-      isDark: isDark,
+      theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1300,7 +1168,6 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           const SizedBox(height: 12),
           _buildUrgencyTile(
             theme,
-            isDark,
             option: _UrgencyOption.critical,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1311,23 +1178,21 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primaryDark,
+                    color: colorScheme.secondary,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
+                  child: Text(
                     'فوري',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 10.5,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSecondary,
                       fontWeight: FontWeight.w700,
-                      fontFamily: 'Cairo',
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Icon(
+                Icon(
                   Icons.warning_amber_rounded,
-                  color: AppColors.primary,
+                  color: colorScheme.primary,
                   size: 20,
                 ),
               ],
@@ -1336,24 +1201,20 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           const SizedBox(height: 10),
           _buildUrgencyTile(
             theme,
-            isDark,
             option: _UrgencyOption.urgent24h,
             trailing: Icon(
               Icons.access_time_rounded,
-              color: isDark
-                  ? AppColors.darkTextSecondary
-                  : AppColors.textSecondary,
+              color: theme.textTheme.bodyMedium?.color,
               size: 20,
             ),
           ),
           const SizedBox(height: 10),
           _buildUrgencyTile(
             theme,
-            isDark,
             option: _UrgencyOption.scheduled,
-            trailing: const Icon(
+            trailing: Icon(
               Icons.event_available_outlined,
-              color: AppColors.success,
+              color: colorScheme.primary,
               size: 20,
             ),
           ),
@@ -1363,39 +1224,37 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   }
 
   Widget _buildUrgencyTile(
-    ThemeData theme,
-    bool isDark, {
+    ThemeData theme, {
     required _UrgencyOption option,
     required Widget trailing,
   }) {
+    final colorScheme = theme.colorScheme;
     final isSelected = _selectedUrgency == option;
 
     return InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() => _selectedUrgency = option);
-      },
+      onTap: _isSubmitting
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              setState(() => _selectedUrgency = option);
+            },
       borderRadius: BorderRadius.circular(14),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
         decoration: BoxDecoration(
           color: isSelected
-              ? (isDark
-                  ? AppColors.darkPrimaryContainer.withAlpha(120)
-                  : const Color(0xFFFFF3F3))
-              : (isDark ? AppColors.darkSurfaceContainer : AppColors.surface),
+              ? colorScheme.primaryContainer.withAlpha(130)
+              : colorScheme.surfaceContainerHighest.withAlpha(100),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected
-                ? AppColors.primary
-                : (isDark ? AppColors.darkBorder : AppColors.border),
+            color: isSelected ? colorScheme.primary : colorScheme.outline,
             width: isSelected ? 1.5 : 1,
           ),
         ),
         child: Row(
           children: [
-            _radioIndicator(isSelected, isDark),
+            _radioIndicator(theme, isSelected),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -1405,23 +1264,13 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     option.label,
                     style: theme.textTheme.labelLarge?.copyWith(
                       fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                      color: isSelected
-                          ? (isDark
-                              ? const Color(0xFFFFB3AC)
-                              : AppColors.primaryDark)
-                          : null,
+                      color: isSelected ? colorScheme.onPrimaryContainer : null,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     option.subtitle,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 11.5,
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.textSecondary,
-                    ),
+                    style: theme.textTheme.labelMedium,
                   ),
                 ],
               ),
@@ -1434,7 +1283,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _radioIndicator(bool isSelected, bool isDark) {
+  Widget _radioIndicator(ThemeData theme, bool isSelected) {
+    final colorScheme = theme.colorScheme;
     return Container(
       width: 20,
       height: 20,
@@ -1442,8 +1292,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         shape: BoxShape.circle,
         border: Border.all(
           color: isSelected
-              ? AppColors.primary
-              : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+              ? colorScheme.primary
+              : (theme.textTheme.bodyMedium?.color ?? colorScheme.outline),
           width: isSelected ? 2 : 1.5,
         ),
       ),
@@ -1452,8 +1302,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           ? Container(
               width: 10,
               height: 10,
-              decoration: const BoxDecoration(
-                color: AppColors.primary,
+              decoration: BoxDecoration(
+                color: colorScheme.primary,
                 shape: BoxShape.circle,
               ),
             )
@@ -1461,9 +1311,9 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildContactCard(ThemeData theme, bool isDark) {
+  Widget _buildContactCard(ThemeData theme) {
     return _buildSectionCard(
-      isDark: isDark,
+      theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1475,14 +1325,14 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           const SizedBox(height: 14),
           Text(
             'اسم مسؤول الحالة أو المرافق *',
-            style: theme.textTheme.labelMedium?.copyWith(
+            style: theme.textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w700,
-              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
             ),
           ),
           const SizedBox(height: 6),
           TextFormField(
             controller: _contactNameController,
+            enabled: !_isSubmitting,
             textInputAction: TextInputAction.next,
             validator: (value) {
               if (value == null || value.trim().isEmpty) {
@@ -1498,9 +1348,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           const SizedBox(height: 14),
           Text(
             'رقم الهاتف المباشر (واتساب ومكالمات) *',
-            style: theme.textTheme.labelMedium?.copyWith(
+            style: theme.textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w700,
-              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
             ),
           ),
           const SizedBox(height: 6),
@@ -1508,6 +1357,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
             textDirection: TextDirection.ltr,
             child: TextFormField(
               controller: _phoneController,
+              enabled: !_isSubmitting,
               keyboardType: TextInputType.phone,
               textAlign: TextAlign.right,
               inputFormatters: [
@@ -1533,21 +1383,16 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           const SizedBox(height: 6),
           Text(
             'يجب أن يكون الهاتف متاحاً لاستقبال مكالمات المتبرعين فوراً',
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontSize: 11.5,
-              color: isDark
-                  ? AppColors.darkTextSecondary
-                  : AppColors.textSecondary,
-            ),
+            style: theme.textTheme.labelMedium,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildNotesCard(ThemeData theme, bool isDark) {
+  Widget _buildNotesCard(ThemeData theme) {
     return _buildSectionCard(
-      isDark: isDark,
+      theme,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1559,6 +1404,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           const SizedBox(height: 12),
           TextFormField(
             controller: _notesController,
+            enabled: !_isSubmitting,
             minLines: 3,
             maxLines: 4,
             decoration: const InputDecoration(
@@ -1572,25 +1418,28 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
     );
   }
 
-  Widget _buildConfirmationCard(ThemeData theme, bool isDark) {
+  Widget _buildConfirmationCard(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
     return InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() {
-          _isMedicallyConfirmed = !_isMedicallyConfirmed;
-          if (_isMedicallyConfirmed) _showConfirmationError = false;
-        });
-      },
+      onTap: _isSubmitting
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              setState(() {
+                _isMedicallyConfirmed = !_isMedicallyConfirmed;
+                if (_isMedicallyConfirmed) _showConfirmationError = false;
+              });
+            },
       borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurface : AppColors.surface,
+          color: colorScheme.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: _showConfirmationError
-                ? AppColors.error
-                : (isDark ? AppColors.darkBorder : AppColors.border),
+                ? colorScheme.error
+                : colorScheme.outline,
           ),
         ),
         child: Row(
@@ -1603,23 +1452,23 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
               margin: const EdgeInsets.only(top: 2),
               decoration: BoxDecoration(
                 color: _isMedicallyConfirmed
-                    ? AppColors.primary
+                    ? colorScheme.primary
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
                   color: _isMedicallyConfirmed
-                      ? AppColors.primary
+                      ? colorScheme.primary
                       : (_showConfirmationError
-                          ? AppColors.error
-                          : AppColors.textSecondary),
+                          ? colorScheme.error
+                          : colorScheme.outline),
                   width: 1.5,
                 ),
               ),
               child: _isMedicallyConfirmed
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_rounded,
                       size: 16,
-                      color: Colors.white,
+                      color: colorScheme.onPrimary,
                     )
                   : null,
             ),
@@ -1628,11 +1477,8 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
               child: Text(
                 'أقر بأن الحالة مسجلة طبياً داخل المستشفى وتحتاج للدم بصورة عاجلة طبقاً لتقارير الأطباء المعالجين.',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 12.5,
+                  color: colorScheme.onSurface,
                   height: 1.45,
-                  color: isDark
-                      ? AppColors.darkTextPrimary
-                      : AppColors.textPrimary,
                 ),
               ),
             ),
@@ -1644,9 +1490,10 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
 
   Widget _buildSubmitSection(
     ThemeData theme,
-    bool isDark,
     AuthProvider authProvider,
+    RequestsProvider requestsProvider,
   ) {
+    final colorScheme = theme.colorScheme;
     return Column(
       children: [
         Container(
@@ -1654,134 +1501,163 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           height: 54,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(28),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withAlpha(65),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            boxShadow: _isSubmitting
+                ? null
+                : [
+                    BoxShadow(
+                      color: colorScheme.primary.withAlpha(65),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
           ),
           child: ElevatedButton(
-            onPressed: () => _handleSubmitPreview(authProvider),
+            onPressed: _isSubmitting
+                ? null
+                : () => _handleSubmit(authProvider, requestsProvider),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
+              disabledBackgroundColor: colorScheme.primary.withAlpha(140),
+              disabledForegroundColor: colorScheme.onPrimary,
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(28),
               ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.podcasts_rounded, size: 22),
-                const SizedBox(width: 10),
-                Text(
-                  'نشر طلب الاستغاثة الفوري',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
+            child: _isSubmitting
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            colorScheme.onPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'جاري حفظ ونشر الطلب...',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: colorScheme.onPrimary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.podcasts_rounded, size: 22),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          'نشر طلب الاستغاثة الفوري',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colorScheme.onPrimary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: colorScheme.onPrimary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
         const SizedBox(height: 10),
         Text(
-          'سيتم إرسال إشعار فوري لمجتمع متطوعي نبض الحياة في أسوان',
+          'سيتم إرسال الطلب للمراجعة وإشعار مجتمع متطوعي نبض الحياة في أسوان',
           textAlign: TextAlign.center,
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontSize: 11.5,
-            color: isDark
-                ? AppColors.darkTextSecondary
-                : AppColors.textSecondary,
-          ),
+          style: theme.textTheme.labelMedium,
         ),
       ],
     );
   }
 
-  Widget _buildConcurrentAlertCard(ThemeData theme, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.border,
+  Widget _buildConcurrentAlertCard(
+    ThemeData theme,
+    BloodRequestModel latestActive,
+  ) {
+    final colorScheme = theme.colorScheme;
+    return InkWell(
+      onTap: () => context.push('/request-details/${latestActive.id}'),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colorScheme.outline),
         ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.darkPrimaryContainer
-                  : AppColors.primaryContainer,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.notifications_active_outlined,
-              color: AppColors.primary,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'نداء متزامن: مستشفى أسوان الجامعي',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'تم توفير كيسين فصيلة A+ منذ 18 دقيقة',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 11.5,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.successContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              'نشط',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: AppColors.success,
-                fontWeight: FontWeight.w800,
-                fontSize: 11.5,
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.notifications_active_outlined,
+                color: colorScheme.primary,
+                size: 20,
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'نداء متزامن: ${latestActive.hospitalName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'مطلوب ${latestActive.unitsNeeded} ${_unitsLabel(latestActive.unitsNeeded)} فصيلة ${latestActive.bloodType} • ${latestActive.createdAt}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'نشط',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
