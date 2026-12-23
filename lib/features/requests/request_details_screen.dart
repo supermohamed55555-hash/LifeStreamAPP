@@ -1,11 +1,18 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../models/blood_request_model.dart';
-import '../../services/mock_data_service.dart';
-import '../../widgets/primary_button.dart';
+import '../../models/donation_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/donations_provider.dart';
+import '../../providers/load_status.enum.dart';
+import '../../providers/requests_provider.dart';
+import '../../widgets/empty_view.dart';
+import '../../widgets/error_view.dart';
+import '../../widgets/loading_view.dart';
 
 class RequestDetailsScreen extends StatefulWidget {
   final String requestId;
@@ -17,23 +24,17 @@ class RequestDetailsScreen extends StatefulWidget {
 }
 
 class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
-  static const int _initialCountdownSeconds = 42 * 60;
-
-  late int _remainingSeconds;
   Timer? _countdownTimer;
+  DateTime _now = DateTime.now();
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
-    _remainingSeconds = _initialCountdownSeconds;
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      if (_remainingSeconds <= 0) {
-        timer.cancel();
-        return;
-      }
       setState(() {
-        _remainingSeconds--;
+        _now = DateTime.now();
       });
     });
   }
@@ -44,11 +45,25 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     super.dispose();
   }
 
-  String _formatCountdown(int totalSeconds) {
-    final minutes = totalSeconds ~/ 60;
+  String _formatDeadlineLabel(String deadlineRaw) {
+    final deadline = DateTime.tryParse(deadlineRaw);
+    if (deadline == null) {
+      return 'حالة مستمرة';
+    }
+    final remaining = deadline.toLocal().difference(_now);
+    if (remaining.isNegative || remaining.inSeconds <= 0) {
+      return 'انتهت المهلة';
+    }
+    final totalSeconds = remaining.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds % 3600) ~/ 60;
     final seconds = totalSeconds % 60;
     final minStr = minutes.toString().padLeft(2, '0');
     final secStr = seconds.toString().padLeft(2, '0');
+    if (hours > 0) {
+      final hrStr = hours.toString().padLeft(2, '0');
+      return 'متبقي $hrStr:$minStr:$secStr';
+    }
     return 'متبقي $minStr:$secStr د';
   }
 
@@ -63,7 +78,6 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
   }
 
   String _registryCode(String id) {
-    if (id == 'req_1') return '#ASW-84920';
     return '#ASW-${id.toUpperCase()}';
   }
 
@@ -77,17 +91,112 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     );
   }
 
+  DonationModel? _findExistingDonation(
+    List<DonationModel> donations,
+    String requestId,
+    String? donorId,
+  ) {
+    if (donorId == null || donorId.isEmpty) return null;
+    for (final donation in donations) {
+      if (donation.requestId == requestId &&
+          donation.donorId == donorId &&
+          donation.status != 'cancelled') {
+        return donation;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _handleRespond(
+    BloodRequestModel request,
+    DonationModel? existingDonation,
+  ) async {
+    if (_isSubmitting) return;
+
+    final authProvider = context.read<AuthProvider>();
+    final currentUser = authProvider.currentUser;
+
+    if (currentUser == null) {
+      _showMessage('يرجى تسجيل الدخول أولاً للاستجابة لنداء الاستغاثة');
+      context.push('/login-register?tab=login');
+      return;
+    }
+
+    if (existingDonation != null) {
+      context.push('/qr/${existingDonation.id}');
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+    final donationsProvider = context.read<DonationsProvider>();
+    final requestsProvider = context.read<RequestsProvider>();
+
+    final success = await donationsProvider.respondToRequest(
+      requestId: request.id,
+      donorId: currentUser.id,
+    );
+
+    if (!mounted) return;
+
+    if (!success) {
+      setState(() => _isSubmitting = false);
+      _showMessage(
+        donationsProvider.errorMessage ??
+            'تعذر تسجيل الاستجابة، يرجى المحاولة مرة أخرى',
+      );
+      return;
+    }
+
+    await requestsProvider.reload();
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    final createdDonation = _findExistingDonation(
+      donationsProvider.donations,
+      request.id,
+      currentUser.id,
+    );
+
+    if (createdDonation != null) {
+      context.push('/qr/${createdDonation.id}');
+    } else {
+      context.push('/qr/${request.id}');
+    }
+  }
+
+  Future<void> _reloadAll() async {
+    await Future.wait([
+      context.read<RequestsProvider>().reload(),
+      context.read<DonationsProvider>().reload(),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final mockService = Provider.of<MockDataService>(context);
+    final requestsProvider = context.watch<RequestsProvider>();
+    final donationsProvider = context.watch<DonationsProvider>();
+    final authProvider = context.watch<AuthProvider>();
 
-    final BloodRequestModel? request =
-        mockService.getRequestById(widget.requestId) ??
-            (mockService.bloodRequests.isNotEmpty
-                ? mockService.bloodRequests.first
-                : null);
+    final request = requestsProvider.requestById(widget.requestId);
+    final isUnavailable = request == null ||
+        request.status == 'closed' ||
+        request.status == 'rejected';
+
+    final confirmedCount = request == null
+        ? 0
+        : donationsProvider.donations
+            .where((d) => d.requestId == request.id && d.status != 'cancelled')
+            .length;
+
+    final existingDonation = request == null
+        ? null
+        : _findExistingDonation(
+            donationsProvider.donations,
+            request.id,
+            authProvider.currentUser?.id,
+          );
 
     return Scaffold(
       appBar: AppBar(
@@ -113,69 +222,131 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
               color: theme.colorScheme.primary,
             ),
             tooltip: 'مشاركة الاستغاثة',
-            onPressed: () {
-              final hosp = request?.hospitalName ?? 'مستشفى أسوان';
-              _showMessage('تم نسخ رابط نداء الاستغاثة في $hosp للمشاركة');
-            },
+            onPressed: request == null
+                ? null
+                : () async {
+                    final shareText =
+                        'نداء استغاثة عاجل لفصيلة ${request.bloodType} في ${request.hospitalName} - رقم الطلب: ${_registryCode(request.id)}';
+                    await Clipboard.setData(ClipboardData(text: shareText));
+                    if (!mounted) return;
+                    _showMessage(
+                      'تم نسخ رابط نداء الاستغاثة في ${request.hospitalName} للمشاركة',
+                    );
+                  },
           ),
           const SizedBox(width: 4),
         ],
       ),
-      body: request == null
-          ? _buildEmptyState(context, theme)
-          : Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildUrgentBanner(theme, isDark, request),
-                        const SizedBox(height: 14),
-                        _buildEmergencyHeroCard(theme, isDark, request),
-                        const SizedBox(height: 14),
-                        _buildMapLocationCard(theme, isDark),
-                        const SizedBox(height: 14),
-                        _buildMedicalTeamCard(theme, isDark, request),
-                        const SizedBox(height: 14),
-                        _buildGuidelinesCard(theme, isDark),
-                      ],
-                    ),
-                  ),
-                ),
-                _buildStickyBottomBar(context, theme, isDark, request),
-              ],
-            ),
+      body: _buildBody(
+        context,
+        theme,
+        isDark,
+        requestsProvider,
+        donationsProvider,
+        request,
+        isUnavailable,
+        confirmedCount,
+        existingDonation,
+      ),
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, ThemeData theme) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.search_off_rounded,
-              size: 56,
-              color: theme.colorScheme.primary,
+  Widget _buildBody(
+    BuildContext context,
+    ThemeData theme,
+    bool isDark,
+    RequestsProvider requestsProvider,
+    DonationsProvider donationsProvider,
+    BloodRequestModel? request,
+    bool isUnavailable,
+    int confirmedCount,
+    DonationModel? existingDonation,
+  ) {
+    if (requestsProvider.status == LoadStatus.loading ||
+        donationsProvider.status == LoadStatus.loading) {
+      return const LoadingView(message: 'جاري تحميل تفاصيل حالة الاستغاثة...');
+    }
+
+    if (requestsProvider.status == LoadStatus.error) {
+      return ErrorView(
+        message: requestsProvider.errorMessage ??
+            'حدث خطأ أثناء تحميل بيانات الطلب',
+        onRetry: _reloadAll,
+      );
+    }
+
+    if (donationsProvider.status == LoadStatus.error) {
+      return ErrorView(
+        message: donationsProvider.errorMessage ??
+            'حدث خطأ أثناء تحميل سجل الاستجابات',
+        onRetry: _reloadAll,
+      );
+    }
+
+    if (requestsProvider.status == LoadStatus.empty) {
+      return EmptyView(
+        message: 'لا توجد طلبات استغاثة متاحة حالياً',
+        icon: Icons.inbox_outlined,
+        actionLabel: 'العودة للرئيسية',
+        onAction: () => context.go('/home'),
+      );
+    }
+
+    if (isUnavailable) {
+      final isClosed = request != null && request.status == 'closed';
+      final isRejected = request != null && request.status == 'rejected';
+      final message = isClosed
+          ? 'تم إغلاق حالة الاستغاثة هذه لم تعد متاحة للتبرع'
+          : isRejected
+              ? 'حالة الاستغاثة هذه غير متاحة حالياً'
+              : 'حالة الاستغاثة غير موجودة أو غير متاحة';
+
+      return EmptyView(
+        message: message,
+        icon: Icons.search_off_rounded,
+        actionLabel: 'العودة للرئيسية',
+        onAction: () => context.go('/home'),
+      );
+    }
+
+    return Column(
+      children: [
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _reloadAll,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildUrgentBanner(theme, isDark, request),
+                  const SizedBox(height: 14),
+                  _buildEmergencyHeroCard(
+                    theme,
+                    isDark,
+                    request,
+                    confirmedCount,
+                  ),
+                  const SizedBox(height: 14),
+                  _buildMapLocationCard(theme, isDark, request),
+                  const SizedBox(height: 14),
+                  _buildMedicalTeamCard(theme, isDark, request),
+                  const SizedBox(height: 14),
+                  _buildGuidelinesCard(theme, isDark),
+                ],
+              ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'لم يتم العثور على تفاصيل حالة الاستغاثة',
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            PrimaryButton(
-              text: 'العودة للرئيسية',
-              onPressed: () => context.go('/home'),
-            ),
-          ],
+          ),
         ),
-      ),
+        _buildStickyBottomBar(
+          context,
+          theme,
+          isDark,
+          request,
+          existingDonation,
+        ),
+      ],
     );
   }
 
@@ -187,6 +358,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     final bannerBg = isDark
         ? theme.colorScheme.primaryContainer
         : theme.colorScheme.primaryContainer.withAlpha(185);
+    final deadlineLabel = _formatDeadlineLabel(request.deadline);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -247,10 +419,11 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
-                                Text(
-                                  '• طوارئ عمليات',
-                                  style: theme.textTheme.labelMedium,
-                                ),
+                                if (request.patientRoom.isNotEmpty)
+                                  Text(
+                                    '• ${request.patientRoom}',
+                                    style: theme.textTheme.labelMedium,
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 2),
@@ -283,7 +456,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                           ),
                         ),
                         child: Text(
-                          _formatCountdown(_remainingSeconds),
+                          deadlineLabel,
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.primary,
                             fontWeight: FontWeight.w700,
@@ -305,9 +478,10 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     ThemeData theme,
     bool isDark,
     BloodRequestModel request,
+    int confirmedCount,
   ) {
     final safeNeeded = request.unitsNeeded > 0 ? request.unitsNeeded : 1;
-    final safeCollected = request.unitsCollected.clamp(0, safeNeeded);
+    final safeCollected = confirmedCount.clamp(0, safeNeeded);
     final percentage = ((safeCollected / safeNeeded) * 100).round();
     final remaining = (safeNeeded - safeCollected).clamp(0, safeNeeded);
     final estimatedMinutes = (request.distanceKm * 3.3).round().clamp(4, 90);
@@ -317,6 +491,12 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
         : AppColors.successContainer;
     final successFg =
         isDark ? AppColors.successContainer : AppColors.onSuccessContainer;
+
+    final statusLabel = request.status == 'active'
+        ? 'طلب موثق رسمياً'
+        : request.status == 'pending'
+            ? 'بانتظار الاعتماد'
+            : request.status;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -392,9 +572,11 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                                     const SizedBox(width: 4),
                                     Flexible(
                                       child: Text(
-                                        'فصيلة نادرة مطلوبة فوراً',
-                                        style:
-                                            theme.textTheme.labelMedium?.copyWith(
+                                        request.bloodType.endsWith('-')
+                                            ? 'فصيلة نادرة مطلوبة فوراً'
+                                            : 'فصيلة مطلوبة بشكل عاجل',
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
                                           color: theme.colorScheme.primary,
                                           fontWeight: FontWeight.w700,
                                         ),
@@ -588,7 +770,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                           theme,
                           icon: Icons.verified_outlined,
                           iconColor: AppColors.success,
-                          label: 'طلب موثق رسمياً',
+                          label: statusLabel,
                           bgColor: successBg,
                           textColor: successFg,
                         ),
@@ -640,7 +822,11 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     );
   }
 
-  Widget _buildMapLocationCard(ThemeData theme, bool isDark) {
+  Widget _buildMapLocationCard(
+    ThemeData theme,
+    bool isDark,
+    BloodRequestModel request,
+  ) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -673,8 +859,9 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  'أسوان، مصر',
+                  request.locationAddress,
                   style: theme.textTheme.labelSmall,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -747,7 +934,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'بوابة الطوارئ رقم 2 (استقبال المتبرعين)',
+                                  request.hospitalName,
                                   style: theme.textTheme.labelMedium?.copyWith(
                                     color: theme.colorScheme.onSurface,
                                     fontWeight: FontWeight.w700,
@@ -818,7 +1005,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
-                    'حالة مؤكدة',
+                    request.status == 'active' ? 'حالة مؤكدة' : 'قيد المراجعة',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: confirmedFg,
                       fontWeight: FontWeight.w700,
@@ -840,7 +1027,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                       theme,
                       label: 'الطبيب المسؤول',
                       value: request.doctorName,
-                      subtitle: 'طبيب العناية المركزة المناوب',
+                      subtitle: request.contactPhone,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -849,7 +1036,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                       theme,
                       label: 'الموقع داخل المستشفى',
                       value: request.patientRoom,
-                      subtitle: 'جناح طوارئ الجراحة',
+                      subtitle: request.patientName,
                     ),
                   ),
                 ],
@@ -1009,7 +1196,10 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     ThemeData theme,
     bool isDark,
     BloodRequestModel request,
+    DonationModel? existingDonation,
   ) {
+    final alreadyResponded = existingDonation != null;
+
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
@@ -1037,45 +1227,58 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                 height: 50,
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: () {
-                    context.push('/qr/${request.id}');
-                  },
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.onPrimary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.bloodtype_rounded,
-                        size: 20,
-                        color: theme.colorScheme.onPrimary,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'أنا جاهز للتبرع الآن (قبول النداء)',
-                          style: theme.textTheme.labelLarge?.copyWith(
+                  onPressed: _isSubmitting
+                      ? null
+                      : () => _handleRespond(request, existingDonation),
+                  child: _isSubmitting
+                      ? SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
                             color: theme.colorScheme.onPrimary,
-                            fontWeight: FontWeight.w700,
                           ),
-                          overflow: TextOverflow.ellipsis,
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.onPrimary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              alreadyResponded
+                                  ? Icons.qr_code_2_rounded
+                                  : Icons.bloodtype_rounded,
+                              size: 20,
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                alreadyResponded
+                                    ? 'عرض تصريح التبرع (QR)'
+                                    : 'أنا جاهز للتبرع الآن (قبول النداء)',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: theme.colorScheme.onPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 18,
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 18,
-                        color: theme.colorScheme.onPrimary,
-                      ),
-                    ],
-                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -1124,9 +1327,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                       height: 44,
                       child: OutlinedButton(
                         onPressed: () {
-                          _showMessage(
-                            'جاري فتح الملاحة إلى ${request.hospitalName}',
-                          );
+                          context.go('/map');
                         },
                         style: OutlinedButton.styleFrom(
                           foregroundColor: theme.colorScheme.onSurface,
