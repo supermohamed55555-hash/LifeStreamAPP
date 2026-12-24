@@ -105,8 +105,7 @@ android/app/proguard-rules.pro         # R8/ProGuard keep rules for MLKit QR sca
 assets/images/                         # Brand logo, launcher icons & onboarding visuals
 docs/
   ├── FINAL_REPORT_NOTES.md            # ERD, collections, test scenarios & delivery notes
-  ├── ADMIN_BACKEND_DATA_DESIGN.md     # Admin backend design documentation
-  └── TEAM_DATA_GUIDE.md               # Team data-layer reference guide
+  └── ADMIN_BACKEND_DATA_DESIGN.md     # Admin backend design documentation
 lib/
   ├── main.dart                        # App entry point & MultiProvider wiring
   ├── core/                            # Theme, constants, router, password hasher, ViewState
